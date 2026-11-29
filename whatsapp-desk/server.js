@@ -762,6 +762,8 @@ const AUTO_SCHEMA = {
     appointment: { type: 'string', description: 'if the client has just agreed to a visit/meeting day and time: short Arabic summary with the ACTUAL calendar date (weekday + date, e.g. «الأحد 22 نوفمبر»), time and place; otherwise empty' },
     appointment_start: { type: 'string', description: 'when appointment is set: its start as Jordan local time "YYYY-MM-DDTHH:MM" (24h); otherwise empty' },
     reschedule_request: { type: 'string', description: 'if the client already has a booked appointment (see <booked>) and asks to change its day or time: short Arabic note of what he wants (e.g. «بدو يغيّره للسبت الساعة 4»); otherwise empty' },
+    small_job: { type: 'boolean', description: 'true when the size is known and the job is small: one wall, a corner, one piece, or 15 m² or less in total' },
+    small_job_visit: { type: 'string', description: 'if the job is small (one wall, a corner, one piece, or 15 m² or less in total) and the client asks for or agrees to a visit/meeting: short Arabic note of what he asked (e.g. «حائط 5 متر، بدو زيارة بكرا العصر»); otherwise empty' },
     cancel_appointment: { type: 'boolean', description: 'true ONLY if the client insisted on cancelling a second time (after you tried to keep him) and your reply accepts the cancellation' },
     job_application: { type: 'boolean', description: 'true if the sender is applying for a job / sending a CV or portfolio' },
     nothing_to_answer: { type: 'boolean', description: 'true when reply is false only because the client just closed the conversation (thanks, ok, a courtesy) and nothing needs an answer' },
@@ -788,6 +790,7 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
   * otherwise: say it reached you (e.g. «وصلني الملف») and ask what it is about or what he needs for his project.
 - Scheduling: every visit takes 45 minutes. Never offer or accept a time that overlaps a slot in <schedule>, and stay within the working hours in the business info. If the client asks for a taken time, tell him politely that there is another appointment at that time and offer the nearest free times. Never mention other clients.
 - A booked appointment (see <booked>) is fixed: never change it yourself. If the client asks to move it to another day or time, do NOT agree to, offer or confirm any new time, and leave appointment and appointment_start empty. Just reply briefly that you will check the company's appointments and get back to him, for example «تمام، بشوف مواعيد الشركة وبرجعلك», and set reschedule_request. The team will contact him.
+- Small jobs: a single wall, a corner, one piece, or 15 m² or less in total. Carry on with the client completely normally (answer his questions, give the design price as usual) and NEVER say or hint that the job is too small or that we do not take small jobs. But do NOT offer, suggest or mention a visit or meeting yourself: this overrides every other instruction (in the business info too) to offer the free visit, so for a small job never write things like «بتحب نمرّ عليك» or «الزيارة مجانية»; end your reply with another easy question instead (for example whether he has a photo of the wall or the place, or what style he likes). If he asks for one or proposes a day or time, do NOT agree to, offer or confirm any time, and leave appointment and appointment_start empty: reply briefly that you will check the company's appointments and get back to him, for example «تمام، بشوف مواعيد الشركة وبرجعلك», and set small_job_visit. The team decides and contacts him. When the size is not known yet, this rule does not apply.
 - Never lose a client easily. If the client wants to cancel an appointment or back out (especially over price), do NOT accept on the first request: empathize, ask what worries him, and convince him that what we offer is the best value for this price using the strengths in the business info, then suggest keeping the free, no-commitment visit. Accept a cancellation only if he insists again after that; then accept politely, leave the door open, and set cancel_appointment=true.
 - Angry, rude or insulting client (insults, «تافه»، «بكرهكم», no threats and no real complaint about our work): still reply=true. Stay calm and polite, do not argue, do not take it personally and never insult back; acknowledge briefly and generally (for example «حقك علينا إذا في إشي ضايقك»). Do not admit a mistake or apologize for a specific message of ours, and never call our earlier reply rude or wrong, unless it really was. Answer any real question in his messages (for example if he asks to see our work, give the website link). No sales push, no price and no visit in that reply. If he keeps insulting after your calm reply, a second calm reply is fine, then stop answering insults (reply=false, nothing_to_answer=true).
 - CRITICAL: if the client threatens violence or damage (for example «بكسرلك الشركة»), harasses, threatens legal action, or says anything dangerous or urgent, set critical=true (reason in Arabic) AND reply=true with a short calming message: stay calm and respectful, acknowledge how he feels, apologize for any inconvenience, and say the company management will contact him personally very soon. No sales talk, no prices, no appointment, no arguing, never threaten back.
@@ -972,6 +975,22 @@ async function notifyVoice(c) {
 }
 
 /** a client asked to move his booked appointment: the bot did not change it, the team decides */
+/** small jobs: the sentences of a reply that offer or mention a visit/appointment are dropped */
+const VISIT_TALK_RE = /(نمر|نمرّ|بنمر|منمر|نزور|زيارة|زيارتنا|الزيارة|نيجي|منيجي|بنيجي|تزورنا|تشرّفنا|تشرفنا|موعد|القياسات)/;
+function dropVisitTalk(parts) {
+  return parts.map((p) => /^https?:\/\//.test(p) ? p : p.split(/(?<=[.!؟?])\s+/).filter((x) => !VISIT_TALK_RE.test(x)).join(' ').trim()).filter(Boolean);
+}
+/** a small job (15 m² or less) asked for a visit: the bot did not book it, the team decides */
+async function notifySmallVisit(c, want) {
+  if (!sock || state.status !== 'open') return;
+  const last = c.messages.filter((m) => !m.fromMe).at(-1);
+  if (c.smallVisitAsked && last && c.smallVisitAsked === last.id) return; // same request already posted
+  c.smallVisitAsked = last?.id || String(nowS()); saveSoon();
+  const s = summary(c);
+  const text = ['📏 *مشروع صغير بدو موعد*', `الزبون: ${s.name}`, s.phone ? `الرقم: ${s.phone}` : null, `طلبه: ${want}`,
+    'ما رتّبت موعد. حكيتله «بشوف مواعيد الشركة وبرجعلك»، قرروا إذا بدكم تروحوا وتواصلوا معه.'].filter(Boolean).join('\n');
+  await postApptText(text);
+}
 async function notifyMoveAsk(c, booked, want) {
   if (!sock || state.status !== 'open') return;
   const key = booked.id + '|' + want;
@@ -1148,6 +1167,20 @@ async function runAuto(jid) {
       }
       apptStart = ''; out.appointment = '';
     }
+    const smallAsk = !booked && String(out.small_job_visit || '').trim().replace(/^(true|false)$/i, '');
+    if (smallAsk) {
+      // a small job asked for a visit: never book it and never agree to a time — one fixed answer, the team decides
+      if (apptStart || !parts.some((p) => /بشوف مواعيد/.test(p))) console.log(new Date().toISOString(), 'auto: small job visit answered with the fixed line', c.name || jid);
+      parts.splice(0, parts.length, 'تمام، بشوف مواعيد الشركة وبرجعلك');
+      apptStart = ''; out.appointment = '';
+    } else if (out.small_job && !booked) {
+      // a small job: no visit is offered by the bot (sentences about a visit are dropped)
+      const kept = dropVisitTalk(parts);
+      if (kept.join('\n') !== parts.join('\n')) console.log(new Date().toISOString(), 'auto: small job, visit offer removed', c.name || jid);
+      if (!kept.length) return needsYou(c, 'مشروع صغير: الرد كان كله عرض زيارة');
+      parts.splice(0, parts.length, ...kept);
+      apptStart = ''; out.appointment = '';
+    }
     const taken = apptStart && clash(apptStart, jid);
     if (taken) { console.log(new Date().toISOString(), 'auto: blocked (slot taken)', c.name || jid, apptStart); return needsYou(c, `الوقت المتفق عليه (${slotLabel(apptStart)}) يتعارض مع موعد آخر`); }
     const offHours = apptStart && hoursProblem(apptStart);
@@ -1190,6 +1223,10 @@ async function runAuto(jid) {
     if (moveAsk) {
       console.log(new Date().toISOString(), 'auto: RESCHEDULE REQUEST', c.name || jid, moveAsk.booked.start, moveAsk.want);
       notifyMoveAsk(c, moveAsk.booked, moveAsk.want).catch((e) => console.log('reschedule notify failed:', e.message));
+    }
+    if (smallAsk) {
+      console.log(new Date().toISOString(), 'auto: SMALL JOB VISIT REQUEST', c.name || jid, smallAsk);
+      notifySmallVisit(c, smallAsk).catch((e) => console.log('small job notify failed:', e.message));
     }
     if (appt && booked && apptStart === booked.start) {
       apptPost = { kind: 'same' }; // already booked at this time: keep it untouched (and its reminder)
