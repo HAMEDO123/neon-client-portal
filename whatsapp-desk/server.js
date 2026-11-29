@@ -1761,6 +1761,8 @@ setInterval(() => remindAppts().catch((e) => console.log('appointment reminder f
 // Asked for on 2026-11-28: "بعد 3 ايام من المحادثة ارجع ابعث بس للزبون الي حكى بفكر او برد خبر مش تبعث لاي حدا".
 // Only chats where the client himself asked for time, then went quiet; Claude reads the conversation first and
 // may still say no (declined, booked, we owe him something, not a client...). One follow-up per quiet spell.
+// 2026-11-29: «وبرضه لازم تعمل ريفايف للمحادثات الميتة حسب شو كل محادثة ومحتواها» — a chat that died with our
+// answer as the last word (the next step was the client's) is revived too, picked up from where it stopped.
 const FOLLOW = { afterSec: 3 * 86400, maxAgeSec: 21 * 86400, quietGapSec: 6 * 3600, everyMs: 15 * 60 * 1000, perDay: 15 };
 const DEFER_RE = /(بفكر|بنفكر|افكر|أفكر|نفكر|برجعل|برجع ل|بنرجعل|برجع بحكي|برجع احكي|بحكيلك|بحكيلكم|بخبرك|بخبركم|بعطيك خبر|بعطيكم خبر|برد عليك|برد عليكم|بردلك|بردلكم|برد خبر|اردلك|أردلك|بنردلك|بنرد عليك|بشوف و|بنشوف و|اشوف و|أشوف و|بشاور|اشاور|أشاور|بستشير|بتواصل معك|بتواصل معكم|بنتواصل|أتواصل|اتواصل معك|بأكد عليك|باكد عليك|بكلمك|بحاكيك|بدرس|لما اشوف|لما أشوف|انتظر.{0,6}رد)/;
 const followSent = []; // unix sec of follow-ups sent (daily cap)
@@ -1793,20 +1795,30 @@ function followCandidate(c, now) {
   // the client asked for time in one of his last few messages (a «شكرا» or 👍 after it is fine)
   const recent = m.slice(0, li + 1).filter((x) => !x.fromMe).slice(-4);
   const defer = recent.find((x) => last.ts - x.ts < 86400 && DEFER_RE.test(x.text || ''));
-  if (!defer) return null;
+  // otherwise a dead chat: we had the last word, so the next step was his (a question left unanswered by us is the team's)
+  if (!defer && !(li < m.length - 1 && m[m.length - 1].fromMe)) return null;
   if (upcomingAppts().some((a) => a.jid === c.jid)) return null;
-  return { last, defer, days: Math.floor(age / 86400) };
+  return { last, defer: defer || null, kind: defer ? 'defer' : 'revive', days: Math.floor(age / 86400) };
 }
 const FOLLOW_SCHEMA = { type: 'object', required: ['send', 'message', 'reason'], properties: {
   send: { type: 'boolean', description: 'true = send the follow-up now' },
   message: { type: 'string', description: 'the one WhatsApp follow-up message; empty when send is false' },
   reason: { type: 'string', description: 'short reason for the decision (for the owner log)' } } };
+const FOLLOW_MSG = `The message: one WhatsApp message of 2 to 3 short lines in the Jordanian dialect of the conversation (هسا/هلأ, never Gulf words like الحين). Start with «مرحبا، يعطيك العافية» (يعطيكِ for a woman, يعطيكم when unsure) and «معك فريق نيون». Mention specifically what they talked about (the project, its size, and the price we gave). If the price per metre we gave in the conversation is not the current offer in business_info, give the current one, calculated the same way, and say it «صار». End with one easy question that moves it forward (did they decide, or a free no-obligation visit: morning or afternoon?; if a visit does not fit, for example the client is abroad, offer a short call instead). Warm, no pressure, never a reproach like «ما رديت». Use the gender the conversation shows; if unknown, address them in the plural. Never invent facts that are not in the conversation or business_info. Do not mention payment.`;
+const FOLLOW_NOT = `we are the ones who owe them something (for example we promised a quotation, to call them, or to check the price with the management), so the team must act, not a follow-up; it is an existing project client, a supplier, a staff member, a personal chat, a job applicant, a marketer selling us something, or another business's automatic message`;
 const FOLLOW_RULES = `
 
 FOLLOW-UP TASK (not a reply). The client went quiet a few days ago after saying they would think about it / get back to us / check with someone. Read the whole conversation, then decide whether to send ONE gentle follow-up now.
 send=true only when the client is a prospective client who asked for time to decide (on our price, the offer, a visit, to consult someone, or to send us details) and it is still open.
-send=false when: they declined or said not interested; a visit or meeting is already booked or done; we are the ones who owe them something (for example we promised a quotation or to call them), so the team must act, not a follow-up; it is an existing project client, a supplier, a staff member, a personal chat, a job applicant, or another business's automatic message; the «I'll get back to you» was ours, not theirs; or anything unclear.
-The message: one WhatsApp message of 2 to 3 short lines in the Jordanian dialect of the conversation. Start with «مرحبا، يعطيك العافية» (يعطيكِ for a woman, يعطيكم when unsure) and «معك فريق نيون». Mention specifically what they talked about (the project, its size, and the price we gave). If the price per metre we gave in the conversation is not the current offer in business_info, give the current one, calculated the same way, and say it «صار». End with one easy question that moves it forward (did they decide, or a free no-obligation visit: morning or afternoon?; if a visit does not fit, for example the client is abroad, offer a short call instead). Warm, no pressure, never a reproach like «ما رديت». Use the gender the conversation shows; if unknown, address them in the plural. Never invent facts that are not in the conversation or business_info. Do not mention payment.`;
+send=false when: they declined or said not interested; a visit or meeting is already booked or done; ${FOLLOW_NOT}; the «I'll get back to you» was ours, not theirs; or anything unclear.
+` + FOLLOW_MSG;
+const REVIVE_RULES = `
+
+REVIVE TASK (not a reply). This conversation died: we answered the client a few days ago and they never wrote back. Read the whole conversation, work out where and why it stopped, then decide whether to send ONE message that picks it up from exactly that point.
+send=true when it is a prospective client who asked about our services (design, decor, a visit, our prices or the offer, even only through an ad's first line) and it stopped with the next step on their side: we gave a price, asked for the area, the plans or the location, offered a visit, or answered their question.
+send=false when: they declined, said not interested or went with someone else; a visit or meeting is already booked or done; ${FOLLOW_NOT}; their last question was never really answered; or anything unclear.
+Fit the message to where it stopped: we asked for the area or the plans → ask again simply and say we will work out the price for them; we gave a price → remind them of it and ask an easy question; we offered a visit → offer it again with two simple choices (morning or afternoon); they asked to see our work → the portfolio link from business_info. Never repeat our last message word for word.
+` + FOLLOW_MSG;
 let followBusy = false;
 async function runFollowUps() {
   if (followBusy || !settings.autoReply || settings.followUp === false || !sock || state.status !== 'open') return;
@@ -1819,17 +1831,17 @@ async function runFollowUps() {
   followBusy = true;
   try {
     let staff = null;
-    const list = [...chats.values()].map((c) => ({ c, f: followCandidate(c, now) })).filter((x) => x.f).sort((a, b) => b.f.last.ts - a.f.last.ts);
+    const list = [...chats.values()].map((c) => ({ c, f: followCandidate(c, now) })).filter((x) => x.f).sort((a, b) => (a.f.kind === 'defer' ? 0 : 1) - (b.f.kind === 'defer' ? 0 : 1) || b.f.last.ts - a.f.last.ts);
     for (const { c, f } of list) {
       if (autoBusy.has(c.jid)) continue;
       staff ||= await staffIds();
       const ids = [c.jid, c.alt].filter(Boolean).map((v) => String(v).split(':')[0].split('@')[0]);
       if (ids.some((v) => staff.has(v)) || isManagerPhone(displayPhone(c))) { c.followUpFor = f.last.id; saveSoon(); continue; }
       const today = new Date().toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Amman' });
-      const input = 'Today is ' + today + ' (Jordan time). The client last wrote ' + f.days + ' days ago; the line where they asked for time: «' + f.defer.text.slice(0, 300) + '».\n\n<business_info>\n' + (businessForClaude() || '(none provided)') + '\n</business_info>\n\n' +
+      const input = 'Today is ' + today + ' (Jordan time). The client last wrote ' + f.days + ' days ago' + (f.defer ? '; the line where they asked for time: «' + f.defer.text.slice(0, 300) + '»' : ' and did not answer our last message') + '.\n\n<business_info>\n' + (businessForClaude() || '(none provided)') + '\n</business_info>\n\n' +
         '<client name="' + (c.name || '').replace(/"/g, '') + '">\n<conversation>\n' + (transcript(c, 40) || '(empty)') + '\n</conversation>\n</client>\n\nDecide now.';
       let out;
-      try { out = await runClaude({ system: SYSTEM_PROMPT + FOLLOW_RULES, input, schema: FOLLOW_SCHEMA, timeoutMs: 120000, images: picsOf(c.messages.slice(-40), clientWho, isoWhen) }); }
+      try { out = await runClaude({ system: SYSTEM_PROMPT + (f.defer ? FOLLOW_RULES : REVIVE_RULES), input, schema: FOLLOW_SCHEMA, timeoutMs: 120000, images: picsOf(c.messages.slice(-40), clientWho, isoWhen) }); }
       catch (e) { console.log(new Date().toISOString(), 'follow-up: claude failed', c.name || c.jid, e.message); c.followUpTries = (c.followUpTries || 0) + 1; if (c.followUpTries >= 3) c.followUpFor = f.last.id; saveSoon(); break; }
       c.followUpFor = f.last.id; delete c.followUpTries; saveSoon();
       const text = String(out.message || '').trim();
@@ -1847,7 +1859,7 @@ async function runFollowUps() {
         if (entry) { entry.auto = true; entry.followUp = true; broadcast('message', { jid: c.jid, entry, chat: summary(c), live: true }); }
       } finally { stopTyping(c.jid); }
       followSent.push(nowS());
-      console.log(new Date().toISOString(), 'follow-up: SENT to', c.name || c.jid, '(' + f.days + ' days quiet) -', out.reason);
+      console.log(new Date().toISOString(), 'follow-up: SENT to', c.name || c.jid, '(' + f.kind + ', ' + f.days + ' days quiet) -', out.reason);
       broadcast('auto', { jid: c.jid, name: summary(c).name, sent: true, followUp: true });
       break; // one per pass: they go out spaced, 15 minutes apart
     }
