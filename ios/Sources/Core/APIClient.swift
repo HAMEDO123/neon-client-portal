@@ -552,10 +552,17 @@ final class APIClient: ObservableObject {
     /// Hands finished work in — a board cell or a job handed out by hand, the
     /// server finds which. One file or several; the server reads every `photo`.
     /// Answers SUBMITTED, never DONE.
-    func submitProof(taskId: String, files: [UploadFile], note: String?) async throws {
-        var fields: [String: String] = [:]
+    /// `extra` carries a client call's answer (`callOutcome`, `callReason`,
+    /// `visitAt`, `visitPlace` — src/lib/client-calls.ts); empty for any other job.
+    func submitProof(taskId: String, files: [UploadFile], note: String?, extra: [String: String] = [:]) async throws {
+        var fields: [String: String] = extra
         if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { fields["note"] = note }
         try await postMultipart("tasks/\(taskId)/proof", fields: fields, files: files)
+    }
+
+    /// Whether a job is a client call, and who to ring; nil for any other job.
+    func fetchClientCall(taskId: String) async throws -> ClientCallInfo? {
+        try await load("tasks/\(taskId)/client-call", as: ClientCallResponse.self).value.clientCall
     }
 
     func fetchNotifications() async throws -> Loaded<NotificationsResponse> {

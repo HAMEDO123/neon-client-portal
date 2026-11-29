@@ -7,6 +7,8 @@ import { visitOfTask } from "@/lib/site-visit-task-store";
 import { proofAsVisitReport } from "@/lib/site-visit-report";
 import { verifySubmission } from "@/lib/ai/verify-submission";
 import { MAX_PROOF_FILES } from "@/lib/attachments";
+import { answerNote, type RawCallAnswer } from "@/lib/client-calls";
+import { readAnswerFor, recordCallAnswer, tellDesk } from "@/lib/client-call-store";
 import type { TaskState } from "@/generated/prisma/enums";
 
 // Handing in finished work, whichever screen it was handed in from.
@@ -47,7 +49,12 @@ export async function submitProof(
   subject: ProofSubject,
   /** One, or several sent together. */
   photos: File[],
-  note: string | null
+  note: string | null,
+  /**
+   * For a client call (lib/client-calls.ts): whether a visit was booked, and
+   * its day and place or why not. Ignored for every other job.
+   */
+  callAnswer?: RawCallAnswer
 ): Promise<ProofResult> {
   // A site visit is finished by writing it up, where the client is asked and
   // the manager approves — so photos sent from its job are that write-up, not a
@@ -71,6 +78,11 @@ export async function submitProof(
     return { ok: false, error: `Up to ${MAX_PROOF_FILES} files can be sent together.` };
   }
 
+  // A client call is not handed in without its answer, read before anything
+  // is stored: a screenshot alone does not say whether a visit was booked.
+  const call = subject.kind === "assigned" ? await readAnswerFor(subject.id, subject.state, callAnswer) : null;
+  if (call && "error" in call) return { ok: false, error: call.error };
+
   // One after the other, and all of them before anything is written: a proof
   // missing the photo that could not be read is not what they meant to send.
   const urls: string[] = [];
@@ -86,6 +98,16 @@ export async function submitProof(
     // saveFile refuses what it will not store and says what it accepts. That
     // sentence is the useful one, so it travels rather than being swallowed.
     return { ok: false, error: error instanceof Error ? error.message : "That file could not be saved." };
+  }
+
+  // The desk's appointment book is asked before the submission is written, so
+  // a time that clashes is refused while the person can still ring back.
+  let deskNote: string | null = null;
+  if (call?.answer) {
+    const told = await tellDesk(call.call, call.answer, employee.name, call.timeZone);
+    if (!told.ok) return { ok: false, error: told.error };
+    deskNote = told.note;
+    note = answerNote(call.answer, call.timeZone, note);
   }
 
   const submission = await prisma.taskSubmission.create({
@@ -129,6 +151,8 @@ export async function submitProof(
     entryId: subject.kind === "entry" ? subject.id : null,
     employeeId: employee.id,
   });
+
+  if (call?.answer) await recordCallAnswer(employee, call.call, call.answer, deskNote ?? "", call.timeZone);
 
   // Checked against what was asked, in the background: reading a photo takes
   // long enough that waiting for it would leave the employee looking at a

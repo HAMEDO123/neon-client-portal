@@ -25,6 +25,26 @@ private struct PickedProof: Identifiable {
     }
 }
 
+// MARK: - A client call
+
+/// A job that is a call to a client the WhatsApp desk said to phone
+/// (src/lib/client-calls.ts): GET `tasks/[id]/client-call`.
+struct ClientCallInfo: Decodable {
+    let name: String?
+    let phone: String
+    let tel: String
+    let outcome: String?
+    let reason: String?
+    let visitAt: String?
+    let visitPlace: String?
+    /// False while an earlier answer is with the manager: more photos need no second answer.
+    let answerNeeded: Bool
+}
+
+struct ClientCallResponse: Decodable {
+    let clientCall: ClientCallInfo?
+}
+
 // MARK: - Sending proof
 
 /// Hands finished work in: one or several photos (or PDFs, drawings,
@@ -61,18 +81,29 @@ struct ProofSheet: View {
     @State private var showFiles = false
     @State private var sending = false
     @State private var errorMessage: String?
+    /// A client call asks "did you book a visit?" before it can be sent.
+    @State private var call: ClientCallInfo?
+    @State private var checkingCall = true
+    @State private var booked: Bool?
+    @State private var reason = ""
+    @State private var visitDate = ProofSheet.suggestedVisit()
+    @State private var place = ""
 
     var body: some View {
         SheetScaffold(
             L("Send proof"),
             subtitle: subtitle,
             symbol: "camera.fill",
-            primaryTitle: L("Send"),
-            isPrimaryEnabled: !files.isEmpty && reading == 0 && !sending
+            primaryTitle: booked == true ? L("Confirm the visit") : L("Send"),
+            isPrimaryEnabled: !files.isEmpty && reading == 0 && !sending && !checkingCall && callReady
         ) {
             await send()
         } content: {
             DirText(title, font: .neonCardTitle)
+
+            if let call {
+                clientCard(call)
+            }
 
             if !evidence.isEmpty {
                 DetailCard(title: L("Proof to send"), symbol: "camera") { BulletList(lines: evidence) }
@@ -97,6 +128,10 @@ struct ProofSheet: View {
                 .disabled(sending || reading > 0)
             }
 
+            if let call, call.answerNeeded {
+                callQuestion
+            }
+
             NeonTextEditor(L("Note for the manager"), text: $note, minLines: 3, maxLines: 6)
 
             if let errorMessage {
@@ -109,6 +144,12 @@ struct ProofSheet: View {
         }
         .neonSheet([.large])
         .task { if files.isEmpty { previewFiles.forEach(add) } }
+        .task {
+            // Asked once, when the sheet opens. Offline or an older server: no
+            // question, and the server says so if one was needed.
+            call = try? await api.fetchClientCall(taskId: targetId)
+            checkingCall = false
+        }
         .interactiveDismissDisabled(sending)
         .onChange(of: photoItems) { items in
             guard !items.isEmpty else { return }
@@ -149,6 +190,112 @@ struct ProofSheet: View {
                 }
             }
         }
+    }
+
+    /// The client, the number to ring, and the rule.
+    private func clientCard(_ call: ClientCallInfo) -> some View {
+        DetailCard(title: L("The client"), symbol: "phone.fill") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        DirText(call.name ?? call.phone, font: .neonCardTitle)
+                        Text(call.phone)
+                            .font(.neonFootnote)
+                            .foregroundStyle(Color.neonTextSecondary)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                    Spacer(minLength: 0)
+                    if let url = URL(string: call.tel) {
+                        Link(destination: url) {
+                            Label(L("Call"), systemImage: "phone.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
+                        .buttonStyle(.neon(.primary, size: .medium))
+                    }
+                }
+                Text(L("Phone call only — never on WhatsApp."))
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color.neonPinkStrong)
+                if !call.answerNeeded, let outcome = call.outcome {
+                    Text(outcome == "BOOKED" ? L("You said a visit was booked.") : L("You said no visit was booked."))
+                        .font(.neonFootnote)
+                        .foregroundStyle(Color.neonTextSecondary)
+                }
+            }
+        }
+    }
+
+    /// "Did you book a visit?" — no asks why; yes asks when and where.
+    private var callQuestion: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("Did you book a visit?"))
+                .font(.neonCardTitle)
+                .foregroundStyle(Color.neonInk)
+            HStack(spacing: 10) {
+                choice(L("Yes, booked"), symbol: "calendar.badge.checkmark", on: booked == true) { booked = true }
+                choice(L("No"), symbol: "phone.down.fill", on: booked == false) { booked = false }
+            }
+            if booked == false {
+                NeonTextEditor(L("Why not?"), text: $reason, prompt: L("What the client said"), minLines: 2, maxLines: 5, isRequired: true)
+            }
+            if booked == true {
+                DateField(
+                    L("Day and time of the visit"),
+                    date: $visitDate,
+                    components: [.date, .hourAndMinute],
+                    in: Date()...Date().addingTimeInterval(180 * 24 * 60 * 60),
+                    isRequired: true
+                )
+                NeonTextField(L("Where"), text: $place, prompt: L("Area, street, building"), symbol: "mappin.and.ellipse", isRequired: true)
+                Text(L("Confirm puts the visit under your Site visits on that day, and in the WhatsApp desk's appointments."))
+                    .font(.neonFootnote)
+                    .foregroundStyle(Color.neonTextTertiary)
+            }
+        }
+        .disabled(sending)
+    }
+
+    private func choice(_ title: String, symbol: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.tap()
+            action()
+        } label: {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.neon(on ? .brand : .secondary, size: .medium))
+    }
+
+    /// Answered enough to send: not a call, an answer already with the manager,
+    /// a reason for no, or a place for yes.
+    private var callReady: Bool {
+        guard let call, call.answerNeeded else { return true }
+        switch booked {
+        case .some(false): return !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .some(true): return !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .none: return false
+        }
+    }
+
+    /// The answer as the server reads it (CALL_FIELDS in src/lib/client-calls.ts).
+    private var callFields: [String: String] {
+        guard let call, call.answerNeeded, let booked else { return [:] }
+        if booked {
+            return [
+                "callOutcome": "BOOKED",
+                "visitAt": ISO8601DateFormatter().string(from: visitDate),
+                "visitPlace": place.trimmingCharacters(in: .whitespacesAndNewlines),
+            ]
+        }
+        return ["callOutcome": "NOT_BOOKED", "callReason": reason.trimmingCharacters(in: .whitespacesAndNewlines)]
+    }
+
+    /// Tomorrow at 11:00, a time the date box can start from.
+    static func suggestedVisit() -> Date {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date()
+        return calendar.date(bySettingHour: 11, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 
     /// How many more can be added.
@@ -278,7 +425,7 @@ struct ProofSheet: View {
         errorMessage = nil
         defer { sending = false }
         do {
-            try await api.submitProof(taskId: targetId, files: files.map(\.file), note: note)
+            try await api.submitProof(taskId: targetId, files: files.map(\.file), note: note, extra: callFields)
             Haptic.success()
             onSent()
             dismiss()

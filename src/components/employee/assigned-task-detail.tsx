@@ -10,6 +10,7 @@ import {
   MapPinned,
   MessageSquare,
   PackageCheck,
+  PhoneCall,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { linesOf } from "@/lib/task-types";
@@ -28,6 +29,9 @@ import { AttachmentPreview } from "@/components/ui/attachment-preview";
 import { ProofThumbs } from "@/components/ui/proof-thumbs";
 import { AskAboutTask } from "@/components/employee/ask-about-task";
 import { questionsAbout } from "@/lib/task-question-store";
+import { callOfTask } from "@/lib/client-call-store";
+import { PHONE_ONLY, telHref, visitWhenLabel } from "@/lib/client-calls";
+import { ClientCallForm } from "@/components/employee/client-call-form";
 
 // One job the manager handed out directly.
 //
@@ -64,6 +68,8 @@ export async function AssignedTaskDetail({
 
   const timezone = await getTimezone();
   const submissions = await submissionsForAssignedTask(task.id);
+  // A client the WhatsApp desk said to phone (lib/client-calls.ts).
+  const call = await callOfTask(task.id);
   const fromChat = await prisma.chatTask.findFirst({
     where: { assignments: { some: { id: task.id } } },
     select: { id: true, dueAt: true, channel: { select: { key: true } } },
@@ -107,6 +113,11 @@ export async function AssignedTaskDetail({
             <span className="inline-flex items-center gap-1 rounded-full border border-cyan/20 bg-cyan/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-strong">
               <MapPinned size={10} strokeWidth={2.5} />
               Site visit
+            </span>
+          ) : call ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+              <PhoneCall size={10} strokeWidth={2.5} />
+              Client call
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full border border-ink/10 bg-ink/[0.04] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
@@ -181,6 +192,42 @@ export async function AssignedTaskDetail({
         </section>
       )}
 
+      {call && (
+        <section className="glass rounded-2xl p-4">
+          <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink/40">
+            <PhoneCall size={13} strokeWidth={2} />
+            The client
+          </h2>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p dir="auto" className="text-base font-semibold text-ink">
+                {call.clientName ?? call.clientPhone}
+              </p>
+              <p dir="ltr" className="text-sm text-ink/60">
+                {call.clientPhone}
+              </p>
+            </div>
+            <a
+              href={telHref(call.clientPhone)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-emerald-600 px-5 text-sm font-semibold text-white"
+            >
+              <PhoneCall size={16} strokeWidth={2.25} />
+              Call
+            </a>
+          </div>
+          <p dir="rtl" className="mt-3 rounded-lg bg-pink/10 px-3 py-2 text-sm font-semibold text-pink-strong">
+            {PHONE_ONLY}
+          </p>
+          {call.outcome && (
+            <p dir="auto" className="mt-3 whitespace-pre-wrap border-t border-ink/8 pt-3 text-sm text-ink/70">
+              {call.outcome === "BOOKED" && call.visitAt
+                ? `✅ Visit booked: ${visitWhenLabel(call.visitAt, timezone)} — ${call.visitPlace ?? ""}`
+                : `❌ No visit booked: ${call.reason ?? ""}`}
+            </p>
+          )}
+        </section>
+      )}
+
       <section>
         <h2 className="text-xs font-semibold uppercase tracking-wider text-ink/40">Update status</h2>
         <div className="mt-2">
@@ -205,6 +252,8 @@ export async function AssignedTaskDetail({
           </span>
           <MapPinned size={18} strokeWidth={2} className="shrink-0 text-cyan-strong" />
         </Link>
+      ) : call && task.state !== "DONE" && !(task.state === "SUBMITTED" && call.outcome) ? (
+        <ClientCallForm taskId={task.id} resent={submissions.length > 0} />
       ) : (
         <CompletionForm entryId={task.id} state={task.state} kind="assigned" />
       )}
@@ -213,7 +262,7 @@ export async function AssignedTaskDetail({
         <section className="glass rounded-2xl p-4">
           <h2 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink/40">
             <FileText size={13} strokeWidth={2} />
-            {task.siteVisitId ? "About the visit" : "Notes from the manager"}
+            {task.siteVisitId ? "About the visit" : call ? "About the client" : "Notes from the manager"}
           </h2>
           <p dir="auto" className="mt-2 whitespace-pre-wrap text-sm text-ink/70">
             {task.note}

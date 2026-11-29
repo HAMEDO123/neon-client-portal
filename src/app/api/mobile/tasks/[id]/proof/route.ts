@@ -4,6 +4,7 @@ import { mobileEmployee } from "@/lib/mobile-auth";
 import { taskForEmployee } from "@/lib/employee-tasks";
 import { submitProof } from "@/lib/task-proof";
 import { proofFiles } from "@/lib/attachments";
+import { callFieldsOf } from "@/lib/client-calls";
 
 // Handing in finished work from the phone.
 //
@@ -17,6 +18,10 @@ import { proofFiles } from "@/lib/attachments";
 //   photo  — required. An image, or a PDF, drawing, spreadsheet or ZIP. Repeat
 //            the field to send several together.
 //   note   — optional, what the manager should know.
+//   callOutcome, callReason, visitAt, visitPlace — a client call's answer
+//            (lib/client-calls.ts): BOOKED with the visit's day (an ISO
+//            instant) and place, or NOT_BOOKED with why. Required for a call,
+//            ignored for anything else. GET ./client-call says which it is.
 //
 // The work itself goes through `submitProof`, which is the same path both web
 // screens take: the move check, the storage rule, SUBMITTED and never DONE,
@@ -79,7 +84,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     employee,
     { kind: "assigned", id: job.id, state: job.state, name: job.title },
     photos,
-    note
+    note,
+    callFieldsOf(formData)
   );
 
   return result.ok

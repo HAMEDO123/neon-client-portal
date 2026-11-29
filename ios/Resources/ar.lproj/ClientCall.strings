@@ -1,0 +1,17 @@
+/* A client call: a job to phone a client the WhatsApp desk said to ring,
+   handed in with a screenshot and "did you book a visit?"
+   (ProofSheet.swift, src/lib/client-calls.ts). */
+
+"The client" = "الزبون";
+"Phone call only — never on WhatsApp." = "هاتفياً فقط — ممنوع تتواصل معه على الواتساب.";
+"You said a visit was booked." = "جاوبت إنك رتّبت موعد زيارة.";
+"You said no visit was booked." = "جاوبت إنك ما رتّبت موعد.";
+"Did you book a visit?" = "رتّبت موعد؟";
+"Yes, booked" = "اه، رتّبت";
+"No" = "لا";
+"Why not?" = "ليش لأ؟";
+"What the client said" = "شو حكى الزبون";
+"Day and time of the visit" = "يوم الزيارة وساعتها";
+"Area, street, building" = "المنطقة، الشارع، العمارة";
+"Confirm puts the visit under your Site visits on that day, and in the WhatsApp desk's appointments." = "لما تكبس موافق بتنزل الزيارة عندك بزيارات المواقع بيومها، وبتنضاف لمواعيد الديسك.";
+"Confirm the visit" = "موافق";

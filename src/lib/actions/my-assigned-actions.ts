@@ -9,6 +9,8 @@ import { recordStateChange } from "@/lib/task-state-log";
 import { canMove } from "@/lib/task-transitions";
 import { submitProof } from "@/lib/task-proof";
 import { proofFiles } from "@/lib/attachments";
+import { callFieldsOf } from "@/lib/client-calls";
+import { answering, Refusal, type Answer } from "@/lib/refusal";
 import type { TaskState } from "@/generated/prisma/enums";
 
 // What an employee can do with a job the manager handed to them directly.
@@ -89,4 +91,29 @@ export async function submitAssignedTaskCompletion(id: string, formData: FormDat
   if (!result.ok) throw new Error(result.error);
 
   refresh(id);
+}
+
+/**
+ * Hands in a client call: the screenshot and the answer (lib/client-calls.ts).
+ * Answers rather than throws, because the refusals here are the ones the
+ * person on the phone has to read — a time that clashes with another
+ * appointment above all — and a thrown sentence never reaches the page.
+ */
+export async function submitClientCall(id: string, formData: FormData): Promise<Answer> {
+  return answering(async () => {
+    const employee = await requireEmployee();
+    const task = await mine(employee.id, id);
+    if (!task) throw new Refusal("Task not found.");
+
+    const result = await submitProof(
+      employee,
+      { kind: "assigned", id: task.id, state: task.state, name: task.title },
+      proofFiles(formData),
+      String(formData.get("note") ?? "").trim().slice(0, 1000) || null,
+      callFieldsOf(formData)
+    );
+    if (!result.ok) throw new Refusal(result.error);
+
+    refresh(id);
+  });
 }

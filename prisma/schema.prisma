@@ -1944,6 +1944,11 @@ model AssignedTask {
   // Money taken off for it (lib/deductions.ts): not handed in by the hour.
   deductions Deduction[]
 
+  // A call to a client the WhatsApp desk said should be phoned to book a visit
+  // (lib/client-calls.ts). Its proof is a screenshot of the call and an answer:
+  // booked, with the day and the place, or not, with why.
+  clientCall ClientCall?
+
   @@unique([routineId, startDay])
   @@index([employeeId, startDay])
   @@index([startDay, endDay])
@@ -2224,6 +2229,9 @@ model SiteVisit {
   /// The job it shows up as among the person's tasks, while it has a day.
   task AssignedTask?
 
+  /// The phone call that booked it, when it was booked from a client call.
+  clientCall ClientCall?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
@@ -2384,4 +2392,46 @@ model AppPunch {
 
   @@index([employeeId, at])
   @@index([at])
+}
+
+/// What came of phoning a client.
+enum ClientCallOutcome {
+  BOOKED
+  NOT_BOOKED
+}
+
+/// A client the WhatsApp desk said should be phoned to book a visit, handed to
+/// somebody as a job (2026-11-29: "لما يرتب موعد بدي اياه ينزل تاسك على وائل
+/// يتواصل معه هاتفيا فقط"). The job is an ordinary AssignedTask; this is what
+/// makes it a call: who to ring, and what came of it. Booked makes a site visit
+/// at once and puts it in the desk's appointment book (lib/client-call-store.ts).
+model ClientCall {
+  id     String       @id @default(cuid())
+  taskId String       @unique
+  task   AssignedTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  /// The desk's id for the WhatsApp chat: what it is told the answer by, and
+  /// what keeps one client from being handed out twice while a call is open.
+  deskChatId  String
+  clientName  String?
+  clientPhone String
+
+  outcome    ClientCallOutcome?
+  /// Why no visit was booked.
+  reason     String?            @db.Text
+  visitAt    DateTime?
+  /// Where the visit is, as the person who called wrote it.
+  visitPlace String?
+  answeredAt DateTime?
+
+  siteVisitId String?    @unique
+  siteVisit   SiteVisit? @relation(fields: [siteVisitId], references: [id], onDelete: SetNull)
+
+  /// What happened when the desk was told: booked in its book, or why not.
+  deskNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([deskChatId, createdAt])
 }

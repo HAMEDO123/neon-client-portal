@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import makeWASocket, {
   useMultiFileAuthState, DisconnectReason, Browsers,
@@ -435,6 +436,35 @@ async function portalCutoff(method, body) {
   if (!r.ok) throw new Error(j.error || 'المنصة ردت ' + r.status);
   return j;
 }
+/**
+ * a client the team should phone becomes a job on the platform for whoever takes the
+ * desk's calls (Wael, 2026-11-29): phone only, with a screenshot of the call and
+ * "did you book a visit?" (src/lib/client-calls.ts). Once per call: the platform keeps
+ * one open job per chat, and c.callTask stops the desk asking again until it is answered.
+ */
+async function handOutCall(c) {
+  if (!process.env.DESK_SECRET) return;
+  if (c.callTask && !(c.callTask.answered && c.callTask.answered.ts < lastClientTs(c))) return;
+  const s = summary(c);
+  if (!s.phone) { console.log(new Date().toISOString(), `call job not made for ${s.name}: no phone number`); return; }
+  const ins = insights[c.jid] || {};
+  try {
+    const r = await fetch(PORTAL_URL + '/api/desk/client-call', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + process.env.DESK_SECRET, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatId: c.jid, name: c.name || null, phone: s.phone, asked: ins.asked || ins.summary || '', intent: ins.intent || '',
+        talk: Array.isArray(ins.talk) ? ins.talk : [], when: ins.callWhen || 'today' }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'the platform answered ' + r.status);
+    c.callTask = { id: j.taskId, ts: nowS() };
+    saveSoon();
+    console.log(new Date().toISOString(), `call job ${j.created ? 'handed to ' + j.employee : 'already open'} for ${s.name}`);
+  } catch (e) { console.log(new Date().toISOString(), `call job for ${s.name} failed:`, e.message); }
+}
+/** the call was made and answered on the platform: not a client to phone any more, until he writes again */
+const lastClientTs = (c) => c.messages.reduce((t, m) => (m.fromMe ? t : Math.max(t, m.ts || 0)), 0);
+const callAnswered = (c) => !!(c.callTask?.answered && c.callTask.answered.ts >= lastClientTs(c));
 /** a private WhatsApp message from the desk number to the manager */
 async function tellManager(text) {
   const pn = String(settings.managerPhone || '').replace(/\D/g, '');
@@ -1661,7 +1691,7 @@ function teamAwake() {
 async function maybeAlertCall(c) {
   const ins = curIns(c);
   if (!ins) return;
-  const wants = ins.call && ins.category !== 'done' && !c.job && !(c.critical && nowS() - c.critical.ts < 3 * DAY);
+  const wants = ins.call && ins.category !== 'done' && !c.job && !callAnswered(c) && !(c.critical && nowS() - c.critical.ts < 3 * DAY);
   if (!wants) { if (c.callAlert) { delete c.callAlert; saveSoon(); } return; } // handled, booked or lost: a new card if it comes back
   if (c.callAlert || !sock || state.status !== 'open' || !teamAwake()) return; // told already, or the morning reminder will
   const text = [`📞 *زبون لازم تحكوا معه يا جماعة* · ${PRODUCT_LABEL[ins.product] || ''}`, WHEN_LABEL[ins.callWhen] || WHEN_LABEL.today, '', clientCard(c)].join('\n');
@@ -1670,6 +1700,7 @@ async function maybeAlertCall(c) {
   c.callAlert = { ts: nowS(), day: ammanDay(), when: ins.callWhen || 'today' };
   saveSoon();
   console.log(new Date().toISOString(), `call card posted for ${summary(c).name}`);
+  await handOutCall(c);
 }
 
 // ----- morning reminder: who to call today, and did anyone call yesterday's -----
@@ -1680,7 +1711,7 @@ async function morningDigest() {
   settings.digestDay = today; saveSettings();
   await runBrief().catch((e) => console.log('digest brief failed:', e.message));
   for (const c of briefScope()) { const ins = curIns(c); if (c.callAlert && ins && !ins.call) delete c.callAlert; }
-  const list = briefScope().filter((c) => { const ins = curIns(c); return ins?.call && ins.category !== 'done' && !c.job && !(c.critical && nowS() - c.critical.ts < 3 * DAY); }).sort(byPriority);
+  const list = briefScope().filter((c) => { const ins = curIns(c); return ins?.call && ins.category !== 'done' && !c.job && !callAnswered(c) && !(c.critical && nowS() - c.critical.ts < 3 * DAY); }).sort(byPriority);
   const todays = upcomingAppts().filter((a) => a.start.slice(0, 10) === today);
   if (!list.length && !todays.length) { saveSoon(); return; }
   const due = list.filter((c) => c.callAlert && c.callAlert.when === 'tomorrow' && c.callAlert.day < today);
@@ -1694,6 +1725,8 @@ async function morningDigest() {
   const { sentTo } = await postToGroups(pack(list.length ? '☀️ *صباح الخير يا جماعة · مواعيد ومكالمات اليوم*' : '☀️ *صباح الخير يا جماعة · مواعيد اليوم*', blocks));
   if (sentTo.length) for (const c of list) c.callAlert = { ts: nowS(), day: today, when: 'today' };
   saveSoon();
+  // the clients carded for the first time this morning (posted overnight would have been at night) get their call job too
+  if (sentTo.length) for (const c of fresh) await handOutCall(c);
   console.log(new Date().toISOString(), `morning reminder posted (${list.length} clients)`);
 }
 if (!settings.digestDay) { settings.digestDay = ammanDay(); saveSettings(); } // first start: the first reminder is tomorrow morning
@@ -1968,6 +2001,30 @@ const server = http.createServer(async (req, res) => {
       postApptText(['📅 *موعد جديد* (انضاف من الديسك)', ...apptLines(a)].filter(Boolean).join('\n')).catch(() => {});
       return json(res, 200, a);
     }
+  }
+  if (p === '/api/calls/result' && req.method === 'POST') {
+    // the platform: whoever phoned a client says what came of it (src/lib/client-call-store.ts)
+    const secret = process.env.DESK_SECRET || '';
+    const given = String(req.headers.authorization || '').replace(/^Bearer /, '');
+    if (!secret || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return json(res, 404, { error: 'غير متاح' });
+    const { chatId, outcome, start, place, reason, name, phone, by } = await body(req);
+    const c = chatId ? chats.get(chatId) : null;
+    if (outcome === 'BOOKED') {
+      if (!SLOT_RE.test(String(start || ''))) return json(res, 400, { error: 'التاريخ والوقت غير مفهومين' });
+      const t = clash(start, chatId || null);
+      if (t) return json(res, 409, { error: `يتعارض مع موعد ${t.name || 'آخر'}: ${slotLabel(t.start)}` });
+      const a = bookAppt({ jid: chatId || null, name: name || c?.name || '', phone: phone || '', start, note: place ? `المكان: ${place}` : '', by: 'phone' });
+      if (c) c.appointment = { ts: nowS(), text: slotLabel(start), start };
+      postApptText([`📅 *موعد جديد* (رتّبه ${by || 'الفريق'} بالتلفون)`, ...apptLines(a)].filter(Boolean).join('\n')).catch(() => {});
+      if (c) { c.callTask = { ...(c.callTask || {}), answered: { ts: nowS(), outcome: 'BOOKED', start } }; saveSoon(); broadcast('chat', summary(c)); }
+      return json(res, 200, { ok: true, id: a.id });
+    }
+    if (outcome === 'NOT_BOOKED') {
+      if (c) { c.callTask = { ...(c.callTask || {}), answered: { ts: nowS(), outcome: 'NOT_BOOKED', reason: String(reason || '').slice(0, 300) } }; saveSoon(); }
+      console.log(new Date().toISOString(), `call answered for ${name || chatId}: not booked`);
+      return json(res, 200, { ok: true });
+    }
+    return json(res, 400, { error: 'BOOKED أو NOT_BOOKED' });
   }
   const am = p.match(/^\/api\/appointments\/([a-z0-9]+)$/);
   if (am && req.method === 'DELETE') {
