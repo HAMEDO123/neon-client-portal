@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { sortForManager } from "@/lib/site-visits";
+import { sortForManager, sortForVisitor } from "@/lib/site-visits";
 import type { SiteVisitState } from "@/generated/prisma/enums";
 
 // Reading the site-visit diary.
@@ -67,7 +67,7 @@ export async function siteVisitsFor(employeeId: string): Promise<SiteVisitView[]
     take: 200,
   });
 
-  return sortForManager(rows as SiteVisitView[]);
+  return sortForVisitor(rows as SiteVisitView[]);
 }
 
 /** Every visit, for the manager, ordered by what needs them. */

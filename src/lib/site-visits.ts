@@ -146,6 +146,24 @@ export function sortForManager<T extends VisitLike>(visits: T[], now: number = D
   });
 }
 
+/**
+ * The order on the visitor's own list (2026-11-29: "دايما رتب المواعيد من الاجدد
+ * للاقدم … وخلي دايما الي ما تقدموا اول اشي فوق"): what they have not written up
+ * yet on top, then everything else, each newest first. A visit with no date yet
+ * leads its group, since it is the newest thing on the list.
+ */
+export function sortForVisitor<T extends VisitLike>(visits: T[]): T[] {
+  const open = (visit: T) => (visit.state === "PLANNED" ? 0 : 1);
+  return [...visits].sort((a, b) => {
+    const byGroup = open(a) - open(b);
+    if (byGroup !== 0) return byGroup;
+    const first = at(a.scheduledAt);
+    const second = at(b.scheduledAt);
+    if (first == null || second == null) return first == null ? (second == null ? 0 : -1) : 1;
+    return second - first;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // When it is
 

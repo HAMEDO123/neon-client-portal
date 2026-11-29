@@ -7,6 +7,7 @@ import {
   needsDate,
   needsReport,
   sortForManager,
+  sortForVisitor,
 } from "../src/lib/site-visits";
 
 // The one judgement worth pinning: a visit whose time has come and gone with
@@ -244,5 +245,22 @@ import { SITE_VISIT_SOUND } from "../src/lib/notifications/types";
 describe("the site visit sound on the phone", () => {
   it("is a file the app ships", () => {
     assert.equal(existsSync(join(process.cwd(), "ios", "Resources", "Sounds", SITE_VISIT_SOUND)), true);
+  });
+});
+
+describe("the visitor's own list", () => {
+  it("puts what is not written up on top, then the rest, each newest first, even if it was written up", () => {
+    const visits = [
+      { id: "reported-old", state: "REPORTED" as const, scheduledAt: hoursFromNow(-200) },
+      { id: "planned-past", state: "PLANNED" as const, scheduledAt: hoursFromNow(-5) },
+      { id: "visited-new", state: "VISITED" as const, scheduledAt: hoursFromNow(-2) },
+      { id: "planned-soon", state: "PLANNED" as const, scheduledAt: hoursFromNow(24) },
+      { id: "planned-undated", state: "PLANNED" as const, scheduledAt: null },
+      { id: "reported-new", state: "REPORTED" as const, scheduledAt: hoursFromNow(-1) },
+    ];
+    assert.deepEqual(
+      sortForVisitor(visits).map((visit) => visit.id),
+      ["planned-undated", "planned-soon", "planned-past", "reported-new", "visited-new", "reported-old"]
+    );
   });
 });
