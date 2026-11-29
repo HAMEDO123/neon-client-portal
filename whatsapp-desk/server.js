@@ -1970,6 +1970,12 @@ const server = http.createServer(async (req, res) => {
       saveSoon(); broadcast('chat', summary(c));
       return json(res, 200, { ok: true, noFollowUp: !!c.noFollowUp });
     }
+    if (action === '/calltask' && req.method === 'DELETE') {
+      // the job was removed on the platform: forget it, so a later call card may hand one out again
+      delete c.callTask; saveSoon(); broadcast('chat', summary(c));
+      console.log(new Date().toISOString(), 'call job forgotten for', c.name || jid);
+      return json(res, 200, { ok: true });
+    }
     if (action === '/calltask' && req.method === 'POST') {
       // the owner asks for a call job for this client now (the same job a call card hands out); note = extra line for the caller
       const { note } = await body(req);
