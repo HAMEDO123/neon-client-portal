@@ -442,7 +442,7 @@ async function portalCutoff(method, body) {
  * "did you book a visit?" (src/lib/client-calls.ts). Once per call: the platform keeps
  * one open job per chat, and c.callTask stops the desk asking again until it is answered.
  */
-async function handOutCall(c, appointment = null) {
+async function handOutCall(c, appointment = null, note = '') {
   if (!process.env.DESK_SECRET) return;
   // a call already open covers it; one answered since the client last wrote is done with
   if (c.callTask && !c.callTask.answered) return;
@@ -453,7 +453,7 @@ async function handOutCall(c, appointment = null) {
   try {
     const r = await fetch(PORTAL_URL + '/api/desk/client-call', {
       method: 'POST', headers: { Authorization: 'Bearer ' + process.env.DESK_SECRET, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chatId: c.jid, name: c.name || null, phone: s.phone, asked: ins.asked || ins.summary || '', intent: ins.intent || '',
+      body: JSON.stringify({ chatId: c.jid, name: c.name || null, phone: s.phone, asked: (ins.asked || ins.summary || '') + (note ? '\n' + note : ''), intent: ins.intent || '',
         talk: Array.isArray(ins.talk) ? ins.talk : [], when: appointment ? 'today' : (ins.callWhen || 'today'), appointment }),
       signal: AbortSignal.timeout(20000),
     });
@@ -1781,7 +1781,7 @@ async function staffIds() {
   return ids;
 }
 function followCandidate(c, now) {
-  if (!/@(s\.whatsapp\.net|lid)$/.test(c.jid) || c.noAuto) return null;
+  if (!/@(s\.whatsapp\.net|lid)$/.test(c.jid) || c.noAuto || c.noFollowUp) return null; // noFollowUp: the owner said no follow-ups here
   const m = c.messages;
   let li = -1;
   for (let i = m.length - 1; i >= 0; i--) if (!m[i].fromMe) { li = i; break; }
@@ -1961,6 +1961,20 @@ const server = http.createServer(async (req, res) => {
       console.log(new Date().toISOString(), 'team assistant', on ? 'ON' : 'OFF', 'in', c.name || jid);
       saveSoon(); broadcast('chat', summary(c));
       return json(res, 200, { ok: true, teamBot: !!c.teamBot });
+    }
+    if (action === '/nofollow' && req.method === 'POST') {
+      // owner's per-chat switch: on = never send this chat a follow-up or a revive (auto replies are unchanged)
+      const { on } = await body(req);
+      if (on) c.noFollowUp = true; else delete c.noFollowUp;
+      console.log(new Date().toISOString(), 'follow-ups', on ? 'OFF' : 'ON', 'for', c.name || jid);
+      saveSoon(); broadcast('chat', summary(c));
+      return json(res, 200, { ok: true, noFollowUp: !!c.noFollowUp });
+    }
+    if (action === '/calltask' && req.method === 'POST') {
+      // the owner asks for a call job for this client now (the same job a call card hands out); note = extra line for the caller
+      const { note } = await body(req);
+      await handOutCall(c, null, String(note || '').slice(0, 500));
+      return json(res, c.callTask && !c.callTask.answered ? 200 : 500, { ok: !!(c.callTask && !c.callTask.answered), callTask: c.callTask || null });
     }
     if (action === '/noauto' && req.method === 'POST') {
       // owner's per-chat switch: on = never auto-reply in this chat (drafts still work)
