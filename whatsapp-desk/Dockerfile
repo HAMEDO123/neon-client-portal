@@ -8,6 +8,9 @@
 
 FROM node:22-bookworm-slim
 
+# ffmpeg takes a few still frames from each video a client sends, so Claude can see what it shows (2026-11-29)
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
 # Claude Code, the same version the desk was built against on the studio's PC.
 RUN npm install -g @anthropic-ai/claude-code@2.1.296 && claude --version
 

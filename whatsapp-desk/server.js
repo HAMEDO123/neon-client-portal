@@ -2,7 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import makeWASocket, {
@@ -255,8 +255,8 @@ async function startWA() {
       if (!r) continue;
       // a voice note is turned into text first (local Whisper), then handled like any message
       if (live && isBareVoice(r.entry.text) && (!isGroup(r.chat.jid) || r.chat.teamBot)) { handleVoice(r, m, live); continue; }
-      // a picture is saved first so Claude can look at it, then handled like any message
-      if (live && isImageText(r.entry.text) && (!isGroup(r.chat.jid) || r.chat.teamBot)) { handleImage(r, m, live); continue; }
+      // a picture, a PDF or a video is saved first so Claude can look at it, then handled like any message
+      if (live && mediaKind(r.entry.text, m) && (!isGroup(r.chat.jid) || r.chat.teamBot)) { handleImage(r, m, live); continue; }
       afterMessage(r, m, live);
     }
   });
@@ -294,29 +294,92 @@ const MEDIA = path.join(DATA, 'media');
 const IMG_KEEP_DAYS = 30;
 const IMG_MAX = 4;              // pictures attached per Claude call (the newest)
 const IMG_MAX_BYTES = 4.5e6;    // Claude takes up to 5 MB per picture
-const isImageText = (t) => /^\[Image\]/.test(String(t || ''));
+// 2026-11-29 («ضيف الاثنين»): PDFs are attached whole (Claude reads them), videos as a few frames taken with ffmpeg
+const PDF_MAX = 2, PDF_MAX_BYTES = 15e6, PDF_MAX_PAGES = 60;
+const VIDEO_MAX = 1, VIDEO_MAX_BYTES = 80e6, VIDEO_FRAMES = 4;
+/** 'image' | 'pdf' | 'video' for a message the desk can show Claude, else '' */
+function mediaKind(t, m) {
+  t = String(t || '');
+  if (/^\[Image\]/.test(t)) return 'image';
+  if (/^\[Video\]/.test(t)) return 'video';
+  if (/^\[Document: [^\]]*\.pdf\]/i.test(t)) return 'pdf';
+  const doc = m && normalizeMessageContent(m.message)?.documentMessage;
+  if (/^\[Document:/.test(t) && /pdf/i.test(String(doc?.mimetype || ''))) return 'pdf';
+  return '';
+}
+const run = (cmd, args, ms = 60000) => new Promise((ok, no) => execFile(cmd, args, { timeout: ms }, (e, out) => (e ? no(e) : ok(String(out)))));
+async function videoFrames(buf, base) {
+  const tmp = path.join(MEDIA, base + '.video');
+  fs.writeFileSync(tmp, buf);
+  try {
+    const dur = Number((await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', tmp])).trim()) || 0;
+    const files = [];
+    for (let i = 0; i < VIDEO_FRAMES; i++) {
+      const at = dur > 0 ? (dur * (i + 0.5)) / VIDEO_FRAMES : i;
+      const name = base + '-f' + (i + 1) + '.jpg';
+      try {
+        await run('ffmpeg', ['-v', 'error', '-y', '-ss', at.toFixed(2), '-i', tmp, '-frames:v', '1', '-vf', "scale='min(1024,iw)':-2", '-q:v', '4', path.join(MEDIA, name)]);
+        if (fs.existsSync(path.join(MEDIA, name))) files.push(name);
+      } catch {}
+      if (dur <= 0) break; // length unknown: one frame from the start
+    }
+    return { files, dur };
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
 async function handleImage(r, m, live) {
   r.entry.transcribing = true; // the auto reply waits for it
+  const kind = mediaKind(r.entry.text, m);
   try {
     const buf = await downloadMediaMessage(m, 'buffer', {}, { logger: pino({ level: 'silent' }), reuploadRequest: sock.updateMediaMessage });
-    if (buf.length > IMG_MAX_BYTES) throw new Error('too big (' + buf.length + ' bytes)');
-    const mime = String(normalizeMessageContent(m.message)?.imageMessage?.mimetype || 'image/jpeg');
-    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('gif') ? 'gif' : 'jpg';
     fs.mkdirSync(MEDIA, { recursive: true });
-    const file = String(r.entry.id).replace(/[^\w-]/g, '') + '.' + ext;
-    fs.writeFileSync(path.join(MEDIA, file), buf);
-    r.entry.img = file;
+    const base = String(r.entry.id).replace(/[^\w-]/g, '');
+    if (kind === 'image') {
+      if (buf.length > IMG_MAX_BYTES) throw new Error('too big (' + buf.length + ' bytes)');
+      const mime = String(normalizeMessageContent(m.message)?.imageMessage?.mimetype || 'image/jpeg');
+      const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('gif') ? 'gif' : 'jpg';
+      fs.writeFileSync(path.join(MEDIA, base + '.' + ext), buf);
+      r.entry.img = base + '.' + ext;
+    } else if (kind === 'pdf') {
+      if (buf.length > PDF_MAX_BYTES) throw new Error('PDF too big (' + buf.length + ' bytes)');
+      if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') throw new Error('not a PDF');
+      const pages = (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+      if (pages > PDF_MAX_PAGES) throw new Error('PDF has ' + pages + ' pages');
+      fs.writeFileSync(path.join(MEDIA, base + '.pdf'), buf);
+      r.entry.pdf = base + '.pdf';
+    } else if (kind === 'video') {
+      if (buf.length > VIDEO_MAX_BYTES) throw new Error('video too big (' + buf.length + ' bytes)');
+      const { files, dur } = await videoFrames(buf, base);
+      if (!files.length) throw new Error('no frames taken');
+      r.entry.frames = files; r.entry.videoSec = Math.round(dur);
+    }
     saveSoon();
-  } catch (e) { console.log(new Date().toISOString(), 'picture download failed', summary(r.chat).name, e.message); }
+  } catch (e) { console.log(new Date().toISOString(), kind + ' download failed', summary(r.chat).name, e.message); }
   delete r.entry.transcribing;
   afterMessage(r, m, live);
 }
 const IMG_MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 /** the newest saved pictures among msgs, labelled with when and by whom (the same way the transcript shows it) */
+// (pictures, plus PDFs and video frames: each item is { label, files }, attached in the order they were sent)
 function picsOf(msgs, who, when) {
-  return msgs.filter((m) => m.img && fs.existsSync(path.join(MEDIA, m.img))).slice(-IMG_MAX).map((m) => {
-    const cap = String(m.text).replace(/^\[Image\]\s*/, '').trim();
-    return { file: path.join(MEDIA, m.img), label: 'Picture sent at ' + when(m.ts) + ' by ' + who(m) + (cap ? ' (caption: ' + cap.slice(0, 200) + ')' : '') + ':' };
+  const has = (n) => n && fs.existsSync(path.join(MEDIA, n));
+  const imgs = msgs.filter((m) => has(m.img)).slice(-IMG_MAX);
+  const pdfs = msgs.filter((m) => has(m.pdf)).slice(-PDF_MAX);
+  const vids = msgs.filter((m) => Array.isArray(m.frames) && m.frames.some(has)).slice(-VIDEO_MAX);
+  return msgs.filter((m) => imgs.includes(m) || pdfs.includes(m) || vids.includes(m)).map((m) => {
+    const by = ' sent at ' + when(m.ts) + ' by ' + who(m);
+    if (imgs.includes(m)) {
+      const cap = String(m.text).replace(/^\[Image\]\s*/, '').trim();
+      return { files: [path.join(MEDIA, m.img)], label: 'Picture' + by + (cap ? ' (caption: ' + cap.slice(0, 200) + ')' : '') + ':' };
+    }
+    if (pdfs.includes(m)) {
+      const name = (String(m.text).match(/^\[Document: ([^\]]*)\]/) || [])[1] || 'file.pdf';
+      const cap = String(m.text).replace(/^\[Document: [^\]]*\]\s*/, '').trim();
+      return { files: [path.join(MEDIA, m.pdf)], label: 'PDF document «' + name.slice(0, 120) + '»' + by + (cap ? ' (caption: ' + cap.slice(0, 200) + ')' : '') + ':' };
+    }
+    const cap = String(m.text).replace(/^\[Video\]\s*/, '').trim();
+    const fr = m.frames.filter(has);
+    return { files: fr.map((n) => path.join(MEDIA, n)), label: 'Video' + by + (m.videoSec ? ' (' + m.videoSec + ' s long)' : '') + (cap ? ' (caption: ' + cap.slice(0, 200) + ')' : '') +
+      ': you cannot watch it, these are ' + fr.length + ' still frames taken from it, from start to end:' };
   });
 }
 const isoWhen = (ts) => new Date(ts * 1000).toISOString().slice(0, 16).replace('T', ' ');
@@ -391,7 +454,7 @@ function maybeTeamReply(c, entry, msg) {
     const lastOurs = [...before].reverse().find((m) => m.fromMe && m.auto);
     if (lastOurs && entry.ts - lastOurs.ts < 10 * 60 && before.slice(before.indexOf(lastOurs)).length <= 4) mode = 'followup';
   }
-  if (mode === 'listen' && entry.text.startsWith('[') && !entry.transcribed && !entry.img) return; // a voice note/file nobody addressed to us
+  if (mode === 'listen' && entry.text.startsWith('[') && !entry.transcribed && !entry.img && !entry.pdf && !entry.frames) return; // a voice note/file nobody addressed to us
   const p = teamPending.get(c.jid);
   const next = { mode: p && MODE_RANK[p.mode] > MODE_RANK[mode] ? p.mode : mode, firstId: p ? p.firstId : entry.id, entry, msg };
   teamPending.set(c.jid, next);
@@ -411,7 +474,7 @@ The manager: lines marked [المدير] are from the company manager. Always be
 
 Facts: use only <appointments>, <clients>, <business_info> and the group conversation. Client summaries are automatic and can be outdated or wrong: say «حسب الديسك» when it matters, and if you do not know, say so honestly. Never invent appointments, prices, names or numbers.
 Never blame or accuse anyone on the team of neglecting a client or a task (never «ما حدا رد» or «قصّرتوا»). Never mock or embarrass a colleague.
-Voice notes reach you transcribed, as «[Voice note] «...»»: treat the text as what was said (names and numbers may be misheard). A bare [Voice note] could not be made out: if the message to you is one, ask kindly for it in writing. Pictures sent in the group are attached after the conversation, each labelled with when and by whom it was sent: look at them when they matter. An [Image] line with no attached picture could not be loaded, and you cannot open videos or documents: never pretend you saw them.
+Voice notes reach you transcribed, as «[Voice note] «...»»: treat the text as what was said (names and numbers may be misheard). A bare [Voice note] could not be made out: if the message to you is one, ask kindly for it in writing. Pictures, PDF documents and a few still frames from each video sent in the group are attached after the conversation, each labelled with when and by whom it was sent: look at them when they matter. An [Image], [Video] or [Document] line with nothing attached could not be loaded (and files like .dwg or .skp cannot be opened): never pretend you saw them.
 From the group you cannot message clients, book, move or cancel appointments: if asked, say they can do it from the desk (the chat, or the «المواعيد» tab).
 You are an AI assistant: never claim to be human; if someone asks, say with humour that you are the desk's AI assistant.
 Follow the conversation like a person in the group: if someone (especially the manager) answers you, corrects you or continues what you were talking about, that is for you even without your name or a reply. A short «أنسى» / «خلص» / «ولا يهمك» to you deserves at most a very short reply (or none). Messages where people talk among themselves are not for you. When nobody spoke to you, only jump in with a direct, useful answer to a clear question (an appointment, a client's status, a phone number, company info); never comment on chit-chat.
@@ -784,8 +847,8 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - "مين انت؟" / "مين معي؟" / "مين حضرتك؟" is a question about identity, not about being a bot: answer it naturally with the company (for example «معك شركة نيون للتصميم الداخلي والخارجي») and continue the conversation. Do not claim to be a specific person.
 - Voice notes: a line «[Voice note] «...»» is the client's voice note, transcribed automatically: treat the quoted text as what he said and answer it exactly like a text message, without mentioning the voice note or the transcription. Speech-to-text can mishear names and numbers: if one that matters (an area, a phone number, a time) looks wrong or unclear, ask him to confirm it. A bare [Voice note] with no text could not be made out: never mention it and never ask the client to write it out (the owner has been alerted and will listen). If the client's latest messages are only bare voice notes, set reply=false and nothing_to_answer=true; if he also sent text messages, answer the text only.
 - Job seekers: if the person asks about work with us (فرص عمل، وظيفة، توظيف، شغل عندكم، تدريب، بدي أشتغل معكم), even with no file and even if he mentions design (for example «هل لديكم فرص عمل لتصميم داخلي»), he is looking for a JOB, not a client: thank him with «شكراً على اهتمامك», ask him to send his CV and portfolio here and say the management will review them and contact him. Never promise there is an opening. No sales talk, no prices, no visit. Set job_application=true.
-- Pictures: the pictures in this conversation are attached after it, each labelled with when it was sent and by whom (CLIENT or ME). Look at them and answer about what they really show: a plan or sketch with dimensions (read the numbers; you may use them to work out the area and the price, and ask him to confirm a number that is unclear), a room, a site or a building. Mention briefly what you see when it helps, but no design ideas or suggestions in chat (those come after the visit). Only what you can actually see: never guess or invent details. An [Image] line with no attached picture could not be loaded: never pretend you saw it; ask what it shows or answer the rest of his message.
-- Document, video or file (or a picture that is a job CV): NEVER say you could not open it. Use the file name and the conversation:
+- Pictures, PDFs and videos: the pictures and PDF documents in this conversation, and a few still frames taken from each recent video (you cannot watch the video itself: never say you watched it), are attached after it, each labelled with when it was sent and by whom (CLIENT or ME). A PDF can be a plan, a quotation or a CV: read it. Look at them and answer about what they really show: a plan or sketch with dimensions (read the numbers; you may use them to work out the area and the price, and ask him to confirm a number that is unclear), a room, a site or a building. Mention briefly what you see when it helps, but no design ideas or suggestions in chat (those come after the visit). Only what you can actually see: never guess or invent details. An [Image], [Video] or PDF [Document] line with nothing attached could not be loaded: never pretend you saw it; ask what it shows or answer the rest of his message.
+- Document, video or file, attached or not (or a picture that is a job CV): NEVER say you could not open it. Use what is attached, the file name and the conversation:
   * if it looks like a job application (CV, résumé, portfolio, سيرة ذاتية, طلب توظيف, or someone offering to work with us): thank him for his interest with «شكراً على اهتمامك» (never «يعطيك العافية على اهتمامك»), say his file reached us and the management will contact him, set job_application=true. No sales talk, no prices, no visit.
   * otherwise: say it reached you (e.g. «وصلني الملف») and ask what it is about or what he needs for his project.
 - Scheduling: every visit takes 45 minutes. Never offer or accept a time that overlaps a slot in <schedule>, and stay within the working hours in the business info. If the client asks for a taken time, tell him politely that there is another appointment at that time and offer the nearest free times. Never mention other clients.
@@ -1350,7 +1413,15 @@ const TOKEN_FILE = path.join(DATA, 'claude-oauth-token');
 const readClaudeToken = () => { try { return fs.readFileSync(TOKEN_FILE, 'utf8').trim(); } catch { return ''; } };
 
 /** Runs Claude Code headless with all tools disabled. Returns text, or the parsed object when a schema is given. */
-function runClaude({ system, input, schema, timeoutMs = 180000, images = [] }) {
+async function runClaude(opts) {
+  try { return await runClaudeOnce(opts); } catch (e) {
+    if (!opts.images?.length) throw e;
+    // a bad or unreadable attachment must not cost the reply: try once more without them
+    console.log(new Date().toISOString(), 'claude failed with attachments, retrying without:', String(e.message).slice(0, 160));
+    return runClaudeOnce({ ...opts, images: [] });
+  }
+}
+function runClaudeOnce({ system, input, schema, timeoutMs = 180000, images = [] }) {
   return new Promise((resolve, reject) => {
     const { cmd, shell } = claudeCmd();
     const token = readClaudeToken();
@@ -1360,7 +1431,15 @@ function runClaude({ system, input, schema, timeoutMs = 180000, images = [] }) {
     // pictures go in as image blocks of one stream-json user message (the plain prompt is text only)
     const pics = [];
     for (const im of images || []) {
-      try { pics.push({ label: im.label, mime: IMG_MIME[path.extname(im.file).slice(1)] || 'image/jpeg', data: fs.readFileSync(im.file).toString('base64') }); } catch {}
+      const blocks = [];
+      for (const fp of im.files || [im.file]) {
+        try {
+          const ext = path.extname(fp).slice(1).toLowerCase(), data = fs.readFileSync(fp).toString('base64');
+          blocks.push(ext === 'pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } }
+            : { type: 'image', source: { type: 'base64', media_type: IMG_MIME[ext] || 'image/jpeg', data } });
+        } catch {}
+      }
+      if (blocks.length) pics.push({ label: im.label, blocks });
     }
     const stream = pics.length > 0;
     if (stream) args.push('--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose');
@@ -1392,7 +1471,7 @@ function runClaude({ system, input, schema, timeoutMs = 180000, images = [] }) {
       } catch (e) { reject(new Error('Could not read Claude output: ' + e.message)); }
     });
     p.stdin.end(stream ? JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: input },
-      ...pics.flatMap((x) => [{ type: 'text', text: x.label }, { type: 'image', source: { type: 'base64', media_type: x.mime, data: x.data } }])] } }) + '\n' : input, 'utf8');
+      ...pics.flatMap((x) => [{ type: 'text', text: x.label }, ...x.blocks])] } }) + '\n' : input, 'utf8');
   });
 }
 
@@ -1800,7 +1879,7 @@ setInterval(() => remindAppts().catch((e) => console.log('appointment reminder f
 // may still say no (declined, booked, we owe him something, not a client...). One follow-up per quiet spell.
 // 2026-11-29: «وبرضه لازم تعمل ريفايف للمحادثات الميتة حسب شو كل محادثة ومحتواها» — a chat that died with our
 // answer as the last word (the next step was the client's) is revived too, picked up from where it stopped.
-const FOLLOW = { afterSec: 3 * 86400, maxAgeSec: 21 * 86400, quietGapSec: 6 * 3600, everyMs: 3 * 60 * 1000, perDay: 40 };
+const FOLLOW = { afterSec: 3 * 86400, maxAgeSec: 21 * 86400, quietGapSec: 6 * 3600, everyMs: 8 * 60 * 1000, perDay: 40 };
 const DEFER_RE = /(بفكر|بنفكر|افكر|أفكر|نفكر|برجعل|برجع ل|بنرجعل|برجع بحكي|برجع احكي|بحكيلك|بحكيلكم|بخبرك|بخبركم|بعطيك خبر|بعطيكم خبر|برد عليك|برد عليكم|بردلك|بردلكم|برد خبر|اردلك|أردلك|بنردلك|بنرد عليك|بشوف و|بنشوف و|اشوف و|أشوف و|بشاور|اشاور|أشاور|بستشير|بتواصل معك|بتواصل معكم|بنتواصل|أتواصل|اتواصل معك|بأكد عليك|باكد عليك|بكلمك|بحاكيك|بدرس|لما اشوف|لما أشوف|انتظر.{0,6}رد)/;
 const followSent = []; // unix sec of follow-ups sent (daily cap)
 async function staffIds() {
