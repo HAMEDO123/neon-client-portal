@@ -101,6 +101,7 @@ function addMessage(msg, live) {
   if (msg.key.remoteJidAlt && !c.alt) c.alt = msg.key.remoteJidAlt;
   if (!msg.key.fromMe && msg.pushName && !isGroup(jid) && !c.name) c.name = msg.pushName;
   const id = msg.key.id;
+  if (msg.message && !rawMsgs.has(id)) rawMsgs.set(id, msg.message); // also for a message we already have (history fetched again to open a file)
   if (c.messages.some((m) => m.id === id)) return null;
   const ts = Number(msg.messageTimestamp || Math.floor(Date.now() / 1000));
   const entry = { id, fromMe: !!msg.key.fromMe, text, ts };
@@ -325,6 +326,51 @@ async function videoFrames(buf, base) {
     }
     return { files, dur };
   } finally { fs.rmSync(tmp, { force: true }); }
+}
+// ----- opening a file from the desk -----
+const FILE_MAX_BYTES = 100e6;
+const isFileText = (t) => /^\[(Image|Video|Document|Audio|Voice note|Sticker)\b/.test(String(t || ''));
+const MIME_BY_EXT = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  mp4: 'video/mp4', mov: 'video/quicktime', ogg: 'audio/ogg', opus: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4' };
+const EXT_BY_MIME = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4',
+  'video/quicktime': 'mov', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a' };
+/** the message's raw proto: in memory since the last start, else asked again from the phone (on-demand history) */
+async function rawFor(c, e) {
+  if (rawMsgs.has(e.id)) return rawMsgs.get(e.id);
+  if (!sock || state.status !== 'open') return null;
+  const i = c.messages.indexOf(e);
+  const next = c.messages.slice(i + 1).find((x) => x.id); // history is fetched from just before this one
+  if (!next) return null;
+  try { await sock.fetchMessageHistory(10, { remoteJid: c.jid, id: next.id, fromMe: !!next.fromMe }, next.ts * 1000); } catch (err) { console.log('history fetch failed:', err.message); return null; }
+  for (let k = 0; k < 40 && !rawMsgs.has(e.id); k++) await new Promise((ok) => setTimeout(ok, 500));
+  return rawMsgs.get(e.id) || null;
+}
+/** a local copy of a message's file: { file, name, mime }, or null when it cannot be had any more */
+async function fileFor(c, e) {
+  const nameOf = () => (String(e.text).match(/^\[Document: ([^\]]*)\]/) || [])[1] || '';
+  for (const n of [e.img, e.pdf, e.fileCopy]) {
+    if (n && fs.existsSync(path.join(MEDIA, n))) return { file: path.join(MEDIA, n), name: nameOf() || n, mime: MIME_BY_EXT[path.extname(n).slice(1).toLowerCase()] || 'application/octet-stream' };
+  }
+  const raw = await rawFor(c, e);
+  if (!raw) return null;
+  const content = normalizeMessageContent(raw) || {};
+  const media = content.imageMessage || content.videoMessage || content.documentMessage || content.audioMessage || content.stickerMessage;
+  if (!media) return null;
+  const buf = await downloadMediaMessage({ key: { remoteJid: c.jid, id: e.id, fromMe: !!e.fromMe }, message: raw }, 'buffer', {},
+    { logger: pino({ level: 'silent' }), reuploadRequest: sock.updateMediaMessage });
+  if (buf.length > FILE_MAX_BYTES) throw new Error('الملف كبير كثير');
+  const mime = String(media.mimetype || 'application/octet-stream').split(';')[0];
+  const fromName = (nameOf().match(/\.(\w{1,6})$/) || [])[1];
+  const ext = (fromName || EXT_BY_MIME[mime] || 'bin').toLowerCase();
+  fs.mkdirSync(MEDIA, { recursive: true });
+  const n = String(e.id).replace(/[^\w-]/g, '') + '.' + ext;
+  fs.writeFileSync(path.join(MEDIA, n), buf);
+  // a picture or a PDF fetched this way is one Claude can look at from now on too
+  if (content.imageMessage && buf.length <= IMG_MAX_BYTES) e.img = n;
+  else if (ext === 'pdf' && buf.length <= PDF_MAX_BYTES) e.pdf = n;
+  else e.fileCopy = n;
+  saveSoon();
+  return { file: path.join(MEDIA, n), name: nameOf() || n, mime: MIME_BY_EXT[ext] || mime };
 }
 async function handleImage(r, m, live) {
   r.entry.transcribing = true; // the auto reply waits for it
@@ -2028,6 +2074,16 @@ const server = http.createServer(async (req, res) => {
     if (!c) return json(res, 404, { error: 'المحادثة غير موجودة' });
     const action = m[2];
     if (!action && req.method === 'GET') return json(res, 200, { chat: summary(c), messages: c.messages });
+    if (action === '/file' && req.method === 'GET') {
+      const e = c.messages.find((x) => x.id === url.searchParams.get('id'));
+      if (!e || !isFileText(e.text)) return json(res, 404, { error: 'الرسالة مش ملف' });
+      let got = null;
+      try { got = await fileFor(c, e); } catch (err) { console.log(new Date().toISOString(), 'open file failed', c.name || jid, err.message); }
+      if (!got) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<p dir="rtl" style="font:16px sans-serif;padding:20px">الملف ما عاد متوفر من واتساب. اطلب من الزبون يبعته مرة ثانية.</p>'); }
+      res.writeHead(200, { 'Content-Type': got.mime, 'Content-Length': fs.statSync(got.file).size, 'Cache-Control': 'private, max-age=3600',
+        'Content-Disposition': 'inline; filename="' + got.name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '') + '"; filename*=UTF-8\'\'' + encodeURIComponent(got.name) });
+      return fs.createReadStream(got.file).pipe(res);
+    }
     if (action === '/read' && req.method === 'POST') {
       c.unread = 0; delete c.voiceAt; saveSoon(); broadcast('chat', summary(c));
       const lastIn = [...c.messages].reverse().find((x) => !x.fromMe);

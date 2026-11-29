@@ -130,6 +130,8 @@
   .bubble .meta { float: inline-end; margin-block: 6px -6px; margin-inline-start: 10px; font-size: 11px; line-height: 15px; color: var(--muted); white-space: nowrap; position: relative; top: 3px; }
   .bubble.me .meta .tick { color: var(--muted); margin-left: 3px; }
   .bubble[dir="auto"] { unicode-bidi: plaintext; text-align: start; }
+  .bubble .openfile { color: var(--accent); font-weight: 600; text-decoration: none; margin-inline-start: 6px; white-space: nowrap; }
+  .bubble .openfile:hover { text-decoration: underline; }
   .bubble .sender { font-size: 12.8px; color: var(--claude); font-weight: 600; display: block; }
   .day { align-self: center; color: var(--muted); font-size: 12.5px; background: var(--day); padding: 5px 12px; border-radius: 7.5px; margin: 12px 0 4px; box-shadow: var(--shadow); }
   .empty { margin: auto; color: var(--muted); text-align: center; padding: 20px; }
@@ -715,7 +717,7 @@ function renderMsgs(scroll = true) {
     const tail = prevSide !== m.fromMe || (m.sender && m.sender !== prevSender);
     prevSide = m.fromMe; prevSender = m.sender;
     const time = hm(d);
-    html += `<div class="bubble ${m.fromMe ? 'me' : ''} ${tail ? 'tail' : ''}" dir="auto">${m.sender && tail ? `<span class="sender">${esc(m.sender)}</span>` : ''}${esc(m.text)}<span class="meta" dir="ltr">${m.auto ? '<span class="autolbl">تلقائي</span>' : ''}${time}${m.fromMe ? '<span class="tick">✓</span>' : ''}</span></div>`;
+    html += `<div class="bubble ${m.fromMe ? 'me' : ''} ${tail ? 'tail' : ''}" dir="auto">${m.sender && tail ? `<span class="sender">${esc(m.sender)}</span>` : ''}${esc(m.text)}${/^\[(Image|Video|Document|Audio|Voice note|Sticker)\b/.test(m.text || '') ? ` <a class="openfile" href="api/chats/${encodeURIComponent(active)}/file?id=${encodeURIComponent(m.id)}" target="_blank" rel="noopener">فتح ↗</a>` : ''}<span class="meta" dir="ltr">${m.auto ? '<span class="autolbl">تلقائي</span>' : ''}${time}${m.fromMe ? '<span class="tick">✓</span>' : ''}</span></div>`;
   }
   box.innerHTML = html || '<div class="empty">لا توجد رسائل محمّلة لهذه المحادثة بعد.</div>';
   if (scroll) box.scrollTop = box.scrollHeight;
