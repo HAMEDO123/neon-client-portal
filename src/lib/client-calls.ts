@@ -135,6 +135,12 @@ export type DeskCallCard = {
   talk: string[];
   /** The desk's own "when to call": now, today or tomorrow. */
   when: string | null;
+  /**
+   * An appointment the desk's auto-reply booked by itself, as it wrote it:
+   * then the call is to confirm it (2026-11-29: "لا تنزل سايت فيزت لحالك، هي
+   * نفسها تاسك الاتصال او التأكيد على الموعد"). Null for a client to ring.
+   */
+  appointment: string | null;
 };
 
 /** Reads the desk's card, or says what is wrong with it. */
@@ -157,6 +163,7 @@ export function readDeskCard(body: Record<string, unknown>): { ok: true; card: D
       intent: text(body.intent, 300),
       talk,
       when: text(body.when, 20),
+      appointment: text(body.appointment, 300),
     },
   };
 }
@@ -180,8 +187,9 @@ export function callDay(when: string | null, todayKey: string, hours: WorkHours)
   return todayKey;
 }
 
-export function callTaskTitle(card: Pick<DeskCallCard, "name" | "phone">): string {
-  return `اتصل على ${card.name ?? card.phone} هاتفياً`.slice(0, 200);
+export function callTaskTitle(card: Pick<DeskCallCard, "name" | "phone" | "appointment">): string {
+  const who = card.name ?? card.phone;
+  return (card.appointment ? `أكّد الموعد مع ${who} هاتفياً` : `اتصل على ${who} هاتفياً`).slice(0, 200);
 }
 
 /** The rule, said where it cannot be missed. */
@@ -190,6 +198,8 @@ export const PHONE_ONLY = "📞 هاتفياً فقط — ممنوع التوا�
 export function callTaskNote(card: DeskCallCard): string {
   return [
     PHONE_ONLY,
+    card.appointment ? `الموعد اللي رتّبه الرد التلقائي: ${card.appointment}
+اتصل عليه وأكّد معه الموعد ومكان الزيارة.` : null,
     `الرقم: ${card.phone}`,
     card.asked ? `شو طلب: ${card.asked}` : null,
     card.intent ? `جدّيته: ${card.intent}` : null,

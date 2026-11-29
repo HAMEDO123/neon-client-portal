@@ -86,12 +86,22 @@ describe("the desk's card", () => {
   });
 
   it("says phone only, in the job itself", () => {
-    const card = { chatId: "c", name: "أبو أحمد", phone: "+962790000000", asked: "تصميم شقة", intent: null, talk: ["عرّف بحالك"], when: "now" };
+    const card = { chatId: "c", name: "أبو أحمد", phone: "+962790000000", asked: "تصميم شقة", intent: null, talk: ["عرّف بحالك"], when: "now", appointment: null };
     assert.equal(callTaskTitle(card), "اتصل على أبو أحمد هاتفياً");
     const note = callTaskNote(card);
     assert.match(note, /هاتفياً فقط — ممنوع التواصل معه على الواتساب/);
     assert.match(note, /الرقم: \+962790000000/);
     assert.match(note, /• عرّف بحالك/);
+  });
+
+  it("asks to confirm an appointment the auto-reply booked, by phone, never as a site visit of its own", () => {
+    const read = readDeskCard({ chatId: "c", phone: "+962790000000", name: "سارة", appointment: "الأحد 30 نوفمبر الساعة 4" });
+    assert.ok(read.ok);
+    if (!read.ok) return;
+    assert.equal(callTaskTitle(read.card), "أكّد الموعد مع سارة هاتفياً");
+    const note = callTaskNote(read.card);
+    assert.match(note, /هاتفياً فقط/);
+    assert.match(note, /الموعد اللي رتّبه الرد التلقائي: الأحد 30 نوفمبر الساعة 4/);
   });
 
   it("reads numbers the way a phone dials them", () => {

@@ -442,9 +442,11 @@ async function portalCutoff(method, body) {
  * "did you book a visit?" (src/lib/client-calls.ts). Once per call: the platform keeps
  * one open job per chat, and c.callTask stops the desk asking again until it is answered.
  */
-async function handOutCall(c) {
+async function handOutCall(c, appointment = null) {
   if (!process.env.DESK_SECRET) return;
-  if (c.callTask && !(c.callTask.answered && c.callTask.answered.ts < lastClientTs(c))) return;
+  // a call already open covers it; one answered since the client last wrote is done with
+  if (c.callTask && !c.callTask.answered) return;
+  if (!appointment && callAnswered(c)) return;
   const s = summary(c);
   if (!s.phone) { console.log(new Date().toISOString(), `call job not made for ${s.name}: no phone number`); return; }
   const ins = insights[c.jid] || {};
@@ -452,14 +454,14 @@ async function handOutCall(c) {
     const r = await fetch(PORTAL_URL + '/api/desk/client-call', {
       method: 'POST', headers: { Authorization: 'Bearer ' + process.env.DESK_SECRET, 'Content-Type': 'application/json' },
       body: JSON.stringify({ chatId: c.jid, name: c.name || null, phone: s.phone, asked: ins.asked || ins.summary || '', intent: ins.intent || '',
-        talk: Array.isArray(ins.talk) ? ins.talk : [], when: ins.callWhen || 'today' }),
+        talk: Array.isArray(ins.talk) ? ins.talk : [], when: appointment ? 'today' : (ins.callWhen || 'today'), appointment }),
       signal: AbortSignal.timeout(20000),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'the platform answered ' + r.status);
     c.callTask = { id: j.taskId, ts: nowS() };
     saveSoon();
-    console.log(new Date().toISOString(), `call job ${j.created ? 'handed to ' + j.employee : 'already open'} for ${s.name}`);
+    console.log(new Date().toISOString(), `${appointment ? 'confirm' : 'call'} job ${j.created ? 'handed to ' + j.employee : 'already open'} for ${s.name}`);
   } catch (e) { console.log(new Date().toISOString(), `call job for ${s.name} failed:`, e.message); }
 }
 /** the call was made and answered on the platform: not a client to phone any more, until he writes again */
@@ -1203,6 +1205,8 @@ async function runAuto(jid) {
       c.appointment = { ts: nowS(), text: appt, start: apptStart || null };
       console.log(new Date().toISOString(), 'auto: APPOINTMENT', c.name || jid, '-', appt, apptPost.kind);
       if (apptPost.kind !== 'same') notifyGroup(c, appt, apptPost).catch((e) => console.log('group notify failed:', e.message));
+      // booked by the auto-reply itself: the team confirms it by phone, and the site visit comes from that answer (2026-11-29)
+      if (apptPost.kind !== 'same') handOutCall(c, appt).catch((e) => console.log('confirm job failed:', e.message));
     }
     autoLog.set(jid, [...log, nowS()]);
     saveSoon();
@@ -2013,14 +2017,20 @@ const server = http.createServer(async (req, res) => {
       if (!SLOT_RE.test(String(start || ''))) return json(res, 400, { error: 'التاريخ والوقت غير مفهومين' });
       const t = clash(start, chatId || null);
       if (t) return json(res, 409, { error: `يتعارض مع موعد ${t.name || 'آخر'}: ${slotLabel(t.start)}` });
+      const had = chatId ? upcomingAppts().find((x) => x.jid === chatId) : null;
       const a = bookAppt({ jid: chatId || null, name: name || c?.name || '', phone: phone || '', start, note: place ? `المكان: ${place}` : '', by: 'phone' });
       if (c) c.appointment = { ts: nowS(), text: slotLabel(start), start };
-      postApptText([`📅 *موعد جديد* (رتّبه ${by || 'الفريق'} بالتلفون)`, ...apptLines(a)].filter(Boolean).join('\n')).catch(() => {});
+      const head = !had ? `📅 *موعد جديد* (رتّبه ${by || 'الفريق'} بالتلفون)`
+        : had.start === start ? `✅ *تأكّد الموعد* (أكّده ${by || 'الفريق'} بالتلفون)` : `🔄 *تعديل على الموعد* (رتّبه ${by || 'الفريق'} بالتلفون، كان ${slotLabel(had.start)})`;
+      postApptText([head, ...apptLines(a)].filter(Boolean).join('\n')).catch(() => {});
       if (c) { c.callTask = { ...(c.callTask || {}), answered: { ts: nowS(), outcome: 'BOOKED', start } }; saveSoon(); broadcast('chat', summary(c)); }
       return json(res, 200, { ok: true, id: a.id });
     }
     if (outcome === 'NOT_BOOKED') {
       if (c) { c.callTask = { ...(c.callTask || {}), answered: { ts: nowS(), outcome: 'NOT_BOOKED', reason: String(reason || '').slice(0, 300) } }; saveSoon(); }
+      // an appointment the auto-reply booked and the call did not confirm: the team is told, the book is left to them
+      const had = chatId ? upcomingAppts().find((x) => x.jid === chatId) : null;
+      if (had) postApptText([`⚠️ *الموعد ما تأكد بالتلفون* (${by || 'الفريق'})`, ...apptLines(had), reason ? `السبب: ${String(reason).slice(0, 300)}` : null].filter(Boolean).join('\n')).catch(() => {});
       console.log(new Date().toISOString(), `call answered for ${name || chatId}: not booked`);
       return json(res, 200, { ok: true });
     }
