@@ -1763,7 +1763,7 @@ setInterval(() => remindAppts().catch((e) => console.log('appointment reminder f
 // may still say no (declined, booked, we owe him something, not a client...). One follow-up per quiet spell.
 // 2026-11-29: «وبرضه لازم تعمل ريفايف للمحادثات الميتة حسب شو كل محادثة ومحتواها» — a chat that died with our
 // answer as the last word (the next step was the client's) is revived too, picked up from where it stopped.
-const FOLLOW = { afterSec: 3 * 86400, maxAgeSec: 21 * 86400, quietGapSec: 6 * 3600, everyMs: 15 * 60 * 1000, perDay: 15 };
+const FOLLOW = { afterSec: 3 * 86400, maxAgeSec: 21 * 86400, quietGapSec: 6 * 3600, everyMs: 3 * 60 * 1000, perDay: 15 };
 const DEFER_RE = /(بفكر|بنفكر|افكر|أفكر|نفكر|برجعل|برجع ل|بنرجعل|برجع بحكي|برجع احكي|بحكيلك|بحكيلكم|بخبرك|بخبركم|بعطيك خبر|بعطيكم خبر|برد عليك|برد عليكم|بردلك|بردلكم|برد خبر|اردلك|أردلك|بنردلك|بنرد عليك|بشوف و|بنشوف و|اشوف و|أشوف و|بشاور|اشاور|أشاور|بستشير|بتواصل معك|بتواصل معكم|بنتواصل|أتواصل|اتواصل معك|بأكد عليك|باكد عليك|بكلمك|بحاكيك|بدرس|لما اشوف|لما أشوف|انتظر.{0,6}رد)/;
 const followSent = []; // unix sec of follow-ups sent (daily cap)
 async function staffIds() {
