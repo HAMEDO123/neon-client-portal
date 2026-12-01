@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DISK_CRITICAL_BELOW, DISK_LOW_BELOW, diskAlertCopy, diskAlertKey, diskAlertLevel } from "../src/lib/disk-alert";
+import { DISK_CRITICAL_BELOW, DISK_LOW_BELOW, diskAlertCopy, diskAlertKey, diskAlertLevel, diskAlertRecipients } from "../src/lib/disk-alert";
 
 // On 2026-11-30 drive C filled and the site stopped. The phone is told first.
 
@@ -32,6 +32,14 @@ describe("the PC's disk alert", () => {
     const critical = diskAlertCopy("critical", 4.26 * GB, 931 * GB);
     assert.match(critical.message, /4\.3 GB free/);
     assert.match(critical.title, /almost full/);
+  });
+
+  it("goes to the manager and whoever the setting names, once each", () => {
+    assert.deepEqual(diskAlertRecipients("hamed", '["salem"]'), ["hamed", "salem"]);
+    assert.deepEqual(diskAlertRecipients("hamed", '["salem","hamed",""]'), ["hamed", "salem"]);
+    assert.deepEqual(diskAlertRecipients("hamed", "not json"), ["hamed"]);
+    assert.deepEqual(diskAlertRecipients(null, '["salem"]'), ["salem"]);
+    assert.deepEqual(diskAlertRecipients(null, null), []);
   });
 
   it("runs on the scheduled pass", () => {

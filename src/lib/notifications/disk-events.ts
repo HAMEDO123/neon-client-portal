@@ -1,8 +1,8 @@
 import { statfs } from "node:fs/promises";
-import { diskAlertCopy, diskAlertKey, diskAlertLevel } from "@/lib/disk-alert";
+import { DISK_ALERT_EMPLOYEES_KEY, diskAlertCopy, diskAlertKey, diskAlertLevel, diskAlertRecipients } from "@/lib/disk-alert";
 import { managerEmployeeId } from "@/lib/manager-account";
 import { dispatchNotification } from "@/lib/notifications/engine";
-import { getTimezone } from "@/lib/settings";
+import { getSetting, getTimezone } from "@/lib/settings";
 import { firstVisibleFolder } from "@/lib/status-checks";
 import { dayKeyIn, hourIn } from "@/lib/time";
 
@@ -11,7 +11,8 @@ import { dayKeyIn, hourIn } from "@/lib/time";
 // that mount is the Windows drive itself, while "/" is Docker's virtual disk,
 // which reports its own maximum rather than what is left on C:.
 //
-// Pushed to the manager's own row, so it reaches their phone. The admin feed
+// Pushed to the manager's own row, so it reaches their phone, and to whoever
+// AppSetting `disk_alert_employees` names (Salem). The admin feed
 // (notifyAdmin) is a screen, and nobody opens a screen to learn that the site
 // is about to stop. It reports rather than throws.
 
@@ -27,15 +28,23 @@ export async function runDiskAlert(now: Date = new Date()) {
   if (!level) return { checked: true, freeGb, level: null };
 
   const managerId = await managerEmployeeId();
-  if (!managerId) return { checked: true, freeGb, level, told: false, reason: "no manager row" };
+  const recipients = diskAlertRecipients(managerId, await getSetting(DISK_ALERT_EMPLOYEES_KEY));
+  if (!recipients.length) return { checked: true, freeGb, level, told: 0, reason: "nobody to tell" };
 
   const timeZone = await getTimezone();
-  const sent = await dispatchNotification({
-    employeeId: managerId,
-    type: "SYSTEM_NOTIFICATION",
-    ...diskAlertCopy(level, free, total),
-    url: "/admin",
-    dedupeKey: diskAlertKey(level, dayKeyIn(timeZone, now), hourIn(timeZone, now)),
-  });
-  return { checked: true, freeGb, level, told: sent.created };
+  const copy = diskAlertCopy(level, free, total);
+  const dedupeKey = diskAlertKey(level, dayKeyIn(timeZone, now), hourIn(timeZone, now));
+  let told = 0;
+  for (const employeeId of recipients) {
+    // The dedupe key is unique per notification row, so each person gets their own.
+    const sent = await dispatchNotification({
+      employeeId,
+      type: "SYSTEM_NOTIFICATION",
+      ...copy,
+      url: employeeId === managerId ? "/admin" : "/employee",
+      dedupeKey: `${dedupeKey}:${employeeId}`,
+    }).catch(() => ({ created: false }));
+    if (sent.created) told += 1;
+  }
+  return { checked: true, freeGb, level, told };
 }

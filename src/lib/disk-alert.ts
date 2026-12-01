@@ -56,3 +56,23 @@ export function diskAlertCopy(level: DiskAlertLevel, freeBytes: number, totalByt
     message: `${free} on drive C. Free some space before it fills and the site stops.`,
   };
 }
+
+/**
+ * Who else is told besides the manager: AppSetting `disk_alert_employees`, a
+ * JSON list of employee ids (2026-12-01: "دايما ابعث الي ولسالم", so Salem).
+ * Anything unreadable is nobody extra, never an error.
+ */
+export const DISK_ALERT_EMPLOYEES_KEY = "disk_alert_employees";
+
+export function diskAlertRecipients(managerId: string | null, stored: string | null): string[] {
+  let extra: unknown = [];
+  try {
+    extra = stored ? JSON.parse(stored) : [];
+  } catch {
+    extra = [];
+  }
+  const ids = [managerId, ...(Array.isArray(extra) ? extra : [])].filter(
+    (id): id is string => typeof id === "string" && id.trim().length > 0
+  );
+  return [...new Set(ids)];
+}
