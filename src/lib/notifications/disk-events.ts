@@ -16,7 +16,8 @@ import { dayKeyIn, hourIn } from "@/lib/time";
 // (notifyAdmin) is a screen, and nobody opens a screen to learn that the site
 // is about to stop. It reports rather than throws.
 
-export async function runDiskAlert(now: Date = new Date()) {
+/** `test` sends a sample now, whatever the disk holds (`?job=disk&test=1`, behind CRON_SECRET). */
+export async function runDiskAlert(now: Date = new Date(), test = false) {
   const folder = await firstVisibleFolder();
   if (!folder) return { checked: false, reason: "the backups folder is not mounted" };
 
@@ -24,7 +25,7 @@ export async function runDiskAlert(now: Date = new Date()) {
   const free = Number(stats.bavail) * Number(stats.bsize);
   const total = Number(stats.blocks) * Number(stats.bsize);
   const freeGb = Math.round((free / 1024 ** 3) * 10) / 10;
-  const level = diskAlertLevel(free);
+  const level = test ? "low" : diskAlertLevel(free);
   if (!level) return { checked: true, freeGb, level: null };
 
   const managerId = await managerEmployeeId();
@@ -32,8 +33,9 @@ export async function runDiskAlert(now: Date = new Date()) {
   if (!recipients.length) return { checked: true, freeGb, level, told: 0, reason: "nobody to tell" };
 
   const timeZone = await getTimezone();
-  const copy = diskAlertCopy(level, free, total);
-  const dedupeKey = diskAlertKey(level, dayKeyIn(timeZone, now), hourIn(timeZone, now));
+  const real = diskAlertCopy(level, free, total);
+  const copy = test ? { title: `🧪 Test · ${real.title}`, message: `${real.message} (This is a test: an alert like this comes under 30 GB free.)` } : real;
+  const dedupeKey = test ? `disk-test:${now.getTime()}` : diskAlertKey(level, dayKeyIn(timeZone, now), hourIn(timeZone, now));
   let told = 0;
   for (const employeeId of recipients) {
     // The dedupe key is unique per notification row, so each person gets their own.

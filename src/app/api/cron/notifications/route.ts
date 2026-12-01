@@ -193,7 +193,8 @@ async function run(request: Request) {
   // is told once a day, under 10 GB every three hours. On 2026-11-30 drive C
   // filled and the site was down for about fifty minutes. It reports rather than throws.
   if (forced === "disk" || !forced) {
-    ran.disk = await runDiskAlert(new Date()).catch((error) => ({
+    const test = forced === "disk" && new URL(request.url).searchParams.get("test") === "1";
+    ran.disk = await runDiskAlert(new Date(), test).catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));
   }
