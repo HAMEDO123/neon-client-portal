@@ -76,7 +76,11 @@ function textOf(message) {
     case 'documentMessage': return '[Document: ' + (v?.fileName || 'file') + ']' + (v?.caption ? ' ' + v.caption : '');
     case 'documentWithCaptionMessage': return textOf(v?.message);
     case 'stickerMessage': return '[Sticker]';
-    case 'locationMessage': case 'liveLocationMessage': return '[Location]';
+    case 'locationMessage': case 'liveLocationMessage': {
+      const where = [v?.name, v?.address].filter(Boolean).join('، ').replace(/[\[\]]/g, '');
+      const at = v?.degreesLatitude != null && v?.degreesLongitude != null ? ' ' + mapsUrl(v.degreesLatitude, v.degreesLongitude) : '';
+      return '[Location' + (type === 'liveLocationMessage' ? ' (live)' : '') + (where ? ': ' + where : '') + ']' + at;
+    }
     case 'contactMessage': return '[Contact: ' + (v?.displayName || '') + ']';
     case 'contactsArrayMessage': return '[Contacts]';
     case 'pollCreationMessage': case 'pollCreationMessageV3': return '[Poll] ' + (v?.name || '');
@@ -258,12 +262,92 @@ async function startWA() {
       if (live && isBareVoice(r.entry.text) && (!isGroup(r.chat.jid) || r.chat.teamBot)) { handleVoice(r, m, live); continue; }
       // a picture, a PDF or a video is saved first so Claude can look at it, then handled like any message
       if (live && mediaKind(r.entry.text, m) && (!isGroup(r.chat.jid) || r.chat.teamBot)) { handleImage(r, m, live); continue; }
+      // a location (a pin or a maps link) from a client is opened: the area's name is added, and the team group gets it
+      if (live && !r.entry.fromMe && !isGroup(r.chat.jid) && isLocationText(r.entry.text)) { handleLocation(r, m, live); continue; }
       afterMessage(r, m, live);
     }
   });
 }
 
 const isBareVoice = (t) => t === '[Voice note]' || t === '[Audio]';
+// ---------- locations (2026-12-01: «خليه يصير يفتح اي لوكيشن ... يبعثه عالقروب مع الرسالة») ----------
+const mapsUrl = (lat, lng) => 'https://maps.google.com/?q=' + (+lat).toFixed(6) + ',' + (+lng).toFixed(6);
+const MAPS_LINK_RE = /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)[^\s<>"']*/i;
+const isLocationText = (t) => /^\[Location\b/.test(String(t || '')) || MAPS_LINK_RE.test(String(t || ''));
+const coordsIn = (u) => {
+  for (const re of [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i, /\/(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/]) {
+    const m = String(u).match(re);
+    if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return { lat: +m[1], lng: +m[2] };
+  }
+  return null;
+};
+/** a pin's or a Google Maps link's place: { lat, lng, name, url } (a short link is followed to the real one) */
+async function placeOf(text) {
+  const t = String(text || '');
+  if (/^\[Location\b/.test(t)) {
+    const at = coordsIn(t);
+    const name = (t.match(/^\[Location[^:\]]*: ([^\]]+)\]/) || [])[1] || '';
+    return at ? { ...at, name, url: mapsUrl(at.lat, at.lng) } : null;
+  }
+  const link = (t.match(MAPS_LINK_RE) || [])[0];
+  if (!link) return null;
+  let final = link;
+  try {
+    const r = await fetch(link, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+    final = r.url || link; r.body?.cancel?.().catch(() => {});
+  } catch (e) { console.log('maps link not opened:', e.message); }
+  const at = coordsIn(final) || coordsIn(link);
+  const name = decodeURIComponent(((final.match(/\/place\/([^/@?]+)/) || [])[1] || '').replace(/\+/g, ' ')).trim();
+  if (!at && !name) return null;
+  return { ...(at || {}), name, url: at ? mapsUrl(at.lat, at.lng) : link };
+}
+/** the area's name in Arabic (neighbourhood, city) from OpenStreetMap; '' when it cannot be had */
+async function areaOf(lat, lng) {
+  if (lat == null || lng == null) return '';
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=ar&lat=' + lat + '&lon=' + lng,
+      { headers: { 'User-Agent': 'neon-desk/1.0' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('nominatim ' + r.status);
+    const a = (await r.json()).address || {};
+    const parts = [a.neighbourhood || a.quarter || a.suburb, a.city_district || a.district, a.city || a.town || a.village || a.state];
+    return [...new Set(parts.filter(Boolean))].join('، ');
+  } catch (e) { console.log('area name failed:', e.message); return ''; }
+}
+async function handleLocation(r, m, live) {
+  try {
+    const p = await placeOf(r.entry.text);
+    if (p) {
+      const area = await areaOf(p.lat, p.lng);
+      if (area) { r.entry.text += ' (المنطقة: ' + area + ')'; }
+      r.chat.location = { url: p.url, name: p.name || '', area, id: r.entry.id, ts: r.entry.ts };
+      saveSoon();
+      broadcast('message', { jid: r.chat.jid, entry: r.entry, chat: summary(r.chat), live: true });
+      console.log(new Date().toISOString(), 'location opened', summary(r.chat).name, area || p.name || p.url);
+      postLocation(r.chat).catch((e) => console.log('location post failed:', e.message));
+    }
+  } catch (e) { console.log('location failed:', e.message); }
+  afterMessage(r, m, live);
+}
+/** the lines that show a client's location in a team post */
+const locLines = (loc) => !loc ? [] : [`📍 الموقع: ${[loc.name, loc.area].filter(Boolean).join(' - ') || 'لوكيشن الزبون'}`, loc.url];
+/** a client with a visit sent his location: it goes to the team groups, as a reply to the visit's post */
+async function postLocation(c) {
+  const loc = c.location;
+  if (!loc || !sock || state.status !== 'open' || c.locPosted === loc.id) return;
+  const appt = upcomingAppts().find((a) => a.jid === c.jid);
+  if (!appt) return; // no visit yet: the location goes with the visit's post when one is booked
+  c.locPosted = loc.id; saveSoon();
+  const s = summary(c);
+  const text = ['📍 *لوكيشن الزبون*', `الزبون: ${s.name}`, s.phone ? `الرقم: ${s.phone}` : null, `الموعد: ${slotLabel(appt.start)}`, ...locLines(loc)].filter(Boolean).join('\n');
+  for (const name of settings.apptGroups || []) {
+    try {
+      const gid = await findGroupJid(name); if (!gid) continue;
+      const first = c.apptPosts?.[name];
+      await sock.sendMessage(gid, { text }, first ? { quoted: first } : {});
+      console.log(new Date().toISOString(), `location posted to «${name}»`);
+    } catch (e) { console.log(`location to «${name}» failed:`, e.message); }
+  }
+}
 const WHISPER_URL = process.env.WHISPER_URL || 'http://neon-whisper:3478';
 /** voice note -> { text, clear } through the local Whisper service; null when it could not be done */
 async function transcribeVoice(m) {
@@ -879,6 +963,8 @@ const AUTO_SCHEMA = {
     critical: { type: 'boolean', description: 'true if the client threatens violence or damage, harasses, threatens legal action, or anything dangerous/urgent; still reply with a short calming message' },
   },
 };
+// said again next to the conversation when the client sent a file: from the system prompt alone the model kept asking for the area (2026-12-01)
+const PLAN_HINT = 'The client sent a file (attached after the conversation). If it is a floor plan and he has not told us the area himself, follow the Plans rule: work the interior area out from the plan yourself and give the approximate price from it, saying it is approximate from the plan and we confirm it when we come to take the measurements; do not ask him for the interior area.';
 const AUTO_RULES = `
 
 You are now replying AUTOMATICALLY: your text is sent to the client immediately, nobody reviews it.
@@ -894,6 +980,7 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - Voice notes: a line «[Voice note] «...»» is the client's voice note, transcribed automatically: treat the quoted text as what he said and answer it exactly like a text message, without mentioning the voice note or the transcription. Speech-to-text can mishear names and numbers: if one that matters (an area, a phone number, a time) looks wrong or unclear, ask him to confirm it. A bare [Voice note] with no text could not be made out: never mention it and never ask the client to write it out (the owner has been alerted and will listen). If the client's latest messages are only bare voice notes, set reply=false and nothing_to_answer=true; if he also sent text messages, answer the text only.
 - Job seekers: if the person asks about work with us (فرص عمل، وظيفة، توظيف، شغل عندكم، تدريب، بدي أشتغل معكم), even with no file and even if he mentions design (for example «هل لديكم فرص عمل لتصميم داخلي»), he is looking for a JOB, not a client: thank him with «شكراً على اهتمامك», ask him to send his CV and portfolio here and say the management will review them and contact him. Never promise there is an opening. No sales talk, no prices, no visit. Set job_application=true.
 - Pictures, PDFs and videos: the pictures and PDF documents in this conversation, and a few still frames taken from each recent video (you cannot watch the video itself: never say you watched it), are attached after it, each labelled with when it was sent and by whom (CLIENT or ME). A PDF can be a plan, a quotation or a CV: read it. Look at them and answer about what they really show: a plan or sketch with dimensions (read the numbers; you may use them to work out the area and the price, and ask him to confirm a number that is unclear), a room, a site or a building. Mention briefly what you see when it helps, but no design ideas or suggestions in chat (those come after the visit). Only what you can actually see: never guess or invent details. An [Image], [Video] or PDF [Document] line with nothing attached could not be loaded: never pretend you saw it; ask what it shows or answer the rest of his message.
+- Plans: when the client sent a floor plan (PDF or picture) and has not told us the area himself, do NOT ask him for the interior area: work it out yourself from the plan. This overrides the business info where it says to always ask the client for the areas: with a plan in hand, asking him is wrong. Use the dimensions written on it (usually in cm) and the outer walls of every floor shown, add the floors up, and round to a sensible number (for example «حوالي 200 متر للطابقين»). Then give the design price from it exactly as the pricing rules say, and say clearly it is approximate, worked out from the plan, and that we confirm it when we come to take the measurements (for example «حسبتلك من المخطط: المساحة الداخلية للطابقين تقريباً 200 متر، يعني التصميم الداخلي تقريباً 400 دينار بدل 1400. هاد سعر تقريبي، وبنأكده لما نيجي ناخد القياسات.»). If he already gave an area, use his number. A floor plan rarely shows the exterior: ask for the exterior area only if he wants exterior design too. Only when the plan has no readable dimensions or scale, ask him for the area as usual.
 - Document, video or file, attached or not (or a picture that is a job CV): NEVER say you could not open it. Use what is attached, the file name and the conversation:
   * if it looks like a job application (CV, résumé, portfolio, سيرة ذاتية, طلب توظيف, or someone offering to work with us): thank him for his interest with «شكراً على اهتمامك» (never «يعطيك العافية على اهتمامك»), say his file reached us and the management will contact him, set job_application=true. No sales talk, no prices, no visit.
   * otherwise: say it reached you (e.g. «وصلني الملف») and ask what it is about or what he needs for his project.
@@ -1126,7 +1213,8 @@ async function postApptText(text) {
     catch (e) { console.log(`appointment update to «${name}» failed:`, e.message); }
   }
 }
-const apptLines = (a) => [a.name ? `الزبون: ${a.name}` : null, a.phone ? `الرقم: ${a.phone}` : null, `الموعد: ${slotLabel(a.start)}`, a.note ? `ملاحظة: ${a.note}` : null];
+const apptLines = (a) => [a.name ? `الزبون: ${a.name}` : null, a.phone ? `الرقم: ${a.phone}` : null, `الموعد: ${slotLabel(a.start)}`, a.note ? `ملاحظة: ${a.note}` : null,
+  ...locLines(a.jid ? chats.get(a.jid)?.location : null)];
 
 /** tell the team groups that a client cancelled */
 async function notifyCancel(c, what) {
@@ -1158,11 +1246,12 @@ async function notifyOneGroup(c, appt, name, opts = {}) {
     s.phone ? `الرقم: ${s.phone}` : null,
     `الموعد: ${appt}`,
     ins?.summary ? `عن المشروع: ${ins.summary}` : null,
+    ...locLines(c.location),
     'يحتاج تأكيد مع الزبون.',
   ]).filter(Boolean).join('\n');
   const first = change ? c.apptPosts?.[name] : null;
   const sent = await sock.sendMessage(gid, { text }, first ? { quoted: first } : {});
-  if (sent?.key && !change) { c.apptPosts = { ...(c.apptPosts || {}), [name]: { key: sent.key, message: { conversation: text } } }; saveSoon(); }
+  if (sent?.key && !change) { c.apptPosts = { ...(c.apptPosts || {}), [name]: { key: sent.key, message: { conversation: text } } }; if (c.location) c.locPosted = c.location.id; saveSoon(); }
   console.log(new Date().toISOString(), `appointment posted to «${name}»`, change ? (first ? '(change, quoted)' : '(change)') : '');
 }
 
@@ -1229,8 +1318,12 @@ async function runAuto(jid) {
     const input = `Today is ${today} (Jordan time).\n${pitchNote}\n\n${bookedNote}${scheduleForClaude()}\n\n<business_info>\n${businessForClaude() || '(none provided)'}\n</business_info>\n\n${ownerExamplesFor(c)}\n\n` +
       `<client name="${(c.name || '').replace(/"/g, '')}">\n<conversation>\n${transcript(c, 30) || '(empty)'}\n</conversation>\n</client>\n\nDecide and write the reply now.`;
     const sys = SYSTEM_PROMPT + AUTO_RULES + (force ? FORCE_RULE : '');
-    const images = picsOf(c.messages.slice(-30), clientWho, isoWhen);
-    let out = await runClaude({ system: sys, input, schema: AUTO_SCHEMA, timeoutMs: 120000, images });
+    const recent = c.messages.slice(-30);
+    const images = picsOf(recent, clientWho, isoWhen);
+    const clientFile = recent.some((m) => !m.fromMe && (m.img || m.pdf));
+    const tail = 'Decide and write the reply now.';
+    const askInput = clientFile ? input.slice(0, -tail.length) + PLAN_HINT + '\n\n' + tail : input;
+    let out = await runClaude({ system: sys, input: askInput, schema: AUTO_SCHEMA, timeoutMs: 120000, images });
     // no repeats: if a part is (almost) the same as something we already sent, ask for a rephrase once
     const sentBefore = c.messages.filter((m) => m.fromMe).slice(-25).map((m) => m.text);
     const repeatsOf = (o) => (Array.isArray(o.messages) ? o.messages : []).filter((p) => sentBefore.some((s) => tooSimilar(p, s)));
