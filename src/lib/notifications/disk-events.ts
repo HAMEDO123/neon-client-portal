@@ -17,6 +17,23 @@ import { dayKeyIn, hourIn } from "@/lib/time";
 // is about to stop. It reports rather than throws.
 
 /** `test` sends a sample now, whatever the disk holds (`?job=disk&test=1`, behind CRON_SECRET). */
+/** The PC's drive as the site sees it, or null when the backups folder is not mounted. */
+export async function readPcDisk(): Promise<{ free: number; total: number } | null> {
+  const folder = await firstVisibleFolder();
+  if (!folder) return null;
+  try {
+    const stats = await statfs(folder);
+    return { free: Number(stats.bavail) * Number(stats.bsize), total: Number(stats.blocks) * Number(stats.bsize) };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this employee is one the disk alert goes to (and so sees the card). */
+export async function watchesDisk(employeeId: string): Promise<boolean> {
+  return diskAlertRecipients(null, await getSetting(DISK_ALERT_EMPLOYEES_KEY)).includes(employeeId);
+}
+
 export async function runDiskAlert(now: Date = new Date(), test = false) {
   const folder = await firstVisibleFolder();
   if (!folder) return { checked: false, reason: "the backups folder is not mounted" };

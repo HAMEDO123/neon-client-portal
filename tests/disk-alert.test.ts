@@ -42,6 +42,12 @@ describe("the PC's disk alert", () => {
     assert.deepEqual(diskAlertRecipients(null, null), []);
   });
 
+  it("shows on the home screen of whoever it goes to", () => {
+    const home = readFileSync("src/app/employee/(portal)/page.tsx", "utf8");
+    assert.match(home, /watchesDisk\(employee\.id\)/);
+    assert.match(home, /<PcDiskCard /);
+  });
+
   it("runs on the scheduled pass", () => {
     const route = readFileSync("src/app/api/cron/notifications/route.ts", "utf8");
     assert.match(route, /runDiskAlert\(/);

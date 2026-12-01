@@ -30,6 +30,8 @@ import { myAppClock } from "@/lib/app-clock-store";
 import { linesOf, reportForDay } from "@/lib/daily-report";
 import { conversationsFor } from "@/lib/chat";
 import { ChatTile } from "@/components/employee/chat-tile";
+import { PcDiskCard } from "@/components/employee/pc-disk-card";
+import { readPcDisk, watchesDisk } from "@/lib/notifications/disk-events";
 
 function greeting(hour: number) {
   if (hour < 12) return "Good Morning";
@@ -153,6 +155,9 @@ export default async function EmployeeDashboard({ searchParams }: { searchParams
     name: employee.name,
   });
 
+  // The PC's disk, for whoever the disk alert goes to (Salem; lib/disk-alert.ts).
+  const disk = (await watchesDisk(employee.id)) ? await readPcDisk() : null;
+
   // Design 2 (chosen 2026-11-19): the day as tiles. Across the top the clock,
   // the latest task in the accent colour and today's progress as a ring; under
   // them the day's work in the wide column and the report, the chat and the
@@ -192,6 +197,8 @@ export default async function EmployeeDashboard({ searchParams }: { searchParams
 
       <div className="grid gap-4 lg:grid-cols-12 lg:items-start lg:gap-5">
         <div className="flex flex-col gap-4 lg:order-2 lg:col-span-5 lg:gap-5">
+          {disk && <PcDiskCard free={disk.free} total={disk.total} publicKey={pushKey} />}
+
           {hasPlan && <NowNextCard state={nowNext} hours={hours} />}
 
           {/* Written where the work is, a line at a time. */}
