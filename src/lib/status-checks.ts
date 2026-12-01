@@ -343,7 +343,7 @@ function rootDiskLabel(where: MachineWhere) {
 
 // --- Backups ------------------------------------------------------------------
 
-async function firstVisibleFolder(): Promise<string | null> {
+export async function firstVisibleFolder(): Promise<string | null> {
   for (const folder of backupFolders()) {
     try {
       if ((await withTimeout(stat(folder), TIMEOUT.files)).isDirectory()) return folder;

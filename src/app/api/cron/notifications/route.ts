@@ -10,6 +10,7 @@ import { tellIfDeviceSilent } from "@/lib/notifications/attendance-events";
 import { runClockReminders } from "@/lib/notifications/clock-events";
 import { runLocationKeeper } from "@/lib/notifications/location-keeper";
 import { runTaskCutoffs } from "@/lib/notifications/task-cutoff-events";
+import { runDiskAlert } from "@/lib/notifications/disk-events";
 import { ensureTodaysRoutines } from "@/lib/routine-store";
 import { getTimezone, setSetting } from "@/lib/settings";
 import { hourIn } from "@/lib/time";
@@ -184,6 +185,15 @@ async function run(request: Request) {
   // and charge each thing once. It reports rather than throws.
   if (forced === "cutoffs" || !forced) {
     ran.cutoffs = await runTaskCutoffs(new Date()).catch((error) => ({
+      error: error instanceof Error ? error.message : String(error),
+    }));
+  }
+
+  // The PC's disk (lib/disk-alert.ts): under 30 GB free the manager's phone
+  // is told once a day, under 10 GB every three hours. On 2026-11-30 drive C
+  // filled and the site was down for about fifty minutes. It reports rather than throws.
+  if (forced === "disk" || !forced) {
+    ran.disk = await runDiskAlert(new Date()).catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));
   }
