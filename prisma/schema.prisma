@@ -2435,3 +2435,17 @@ model ClientCall {
 
   @@index([deskChatId, createdAt])
 }
+
+/// A client's call the manager took off the list (2026-12-03): the desk's card
+/// for it is not made into a job again. `confirm` is the call to confirm an
+/// appointment; false is the first call.
+model ClientCallDropped {
+  id         String  @id @default(cuid())
+  deskChatId String
+  confirm    Boolean @default(false)
+  clientName String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([deskChatId, confirm])
+}

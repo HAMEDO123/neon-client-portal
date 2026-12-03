@@ -12,6 +12,7 @@ import {
   callDay,
   callTaskNote,
   callTaskTitle,
+  callTitleStart,
   deskSlotOf,
   readCallAnswer,
   visitTitleFor,
@@ -26,6 +27,11 @@ import {
 //
 // One client is never handed out twice while a call to them is open: the desk
 // posts the same card again in the morning, and it is the same job.
+//
+// And once a call is handed in, or the manager took it off the list, the same
+// client is not handed out for it again (2026-12-03: "تأكد انه اذا سلمهم ما
+// يرجعوا يطلعوله"). The two calls are told apart: a first call, and a call to
+// confirm an appointment the desk arranged.
 
 /** AppSetting: the employee id the desk's calls go to. Wael's on 2026-11-29. */
 export const CLIENT_CALL_EMPLOYEE_KEY = "client_call_employee";
@@ -51,6 +57,21 @@ export async function createClientCallTask(card: DeskCallCard): Promise<{ taskId
     select: { taskId: true },
   });
   if (open) return { taskId: open.taskId, created: false, employee: employee.name };
+
+  const handedIn = await prisma.clientCall.findFirst({
+    where: {
+      deskChatId: card.chatId,
+      task: { title: { startsWith: callTitleStart(card) } },
+      OR: [{ outcome: { not: null } }, { task: { state: { in: ["SUBMITTED", "DONE"] } } }],
+    },
+    select: { id: true },
+  });
+  if (handedIn) throw new CallRefusal("This client's call was already handed in.");
+  const dropped = await prisma.clientCallDropped.findUnique({
+    where: { deskChatId_confirm: { deskChatId: card.chatId, confirm: Boolean(card.appointment) } },
+    select: { id: true },
+  });
+  if (dropped) throw new CallRefusal("The manager took this client's call off the list.");
 
   const [timeZone, hours] = await Promise.all([getTimezone(), getWorkHours()]);
   const day = dayKeyToDate(callDay(card.when, todayKey(timeZone), hours));

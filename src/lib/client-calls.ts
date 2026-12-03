@@ -187,9 +187,13 @@ export function callDay(when: string | null, todayKey: string, hours: WorkHours)
   return todayKey;
 }
 
+/** How the job's title starts, which says which of the two calls it is. */
+export function callTitleStart(card: Pick<DeskCallCard, "appointment">): string {
+  return card.appointment ? "أكّد الموعد مع " : "اتصل على ";
+}
+
 export function callTaskTitle(card: Pick<DeskCallCard, "name" | "phone" | "appointment">): string {
-  const who = card.name ?? card.phone;
-  return (card.appointment ? `أكّد الموعد مع ${who} هاتفياً` : `اتصل على ${who} هاتفياً`).slice(0, 200);
+  return `${callTitleStart(card)}${card.name ?? card.phone} هاتفياً`.slice(0, 200);
 }
 
 /** The rule, said where it cannot be missed. */

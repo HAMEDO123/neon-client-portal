@@ -8,6 +8,7 @@ import {
   callFieldsOf,
   callTaskNote,
   callTaskTitle,
+  callTitleStart,
   deskSlotOf,
   phoneOf,
   readCallAnswer,
@@ -102,6 +103,15 @@ describe("the desk's card", () => {
     const note = callTaskNote(read.card);
     assert.match(note, /هاتفياً فقط/);
     assert.match(note, /الموعد اللي رتّبه الرد التلقائي: الأحد 30 نوفمبر الساعة 4/);
+  });
+
+  it("tells the two calls apart by how the title starts, so a handed-in one is not handed out again", () => {
+    const call = { name: "سارة", phone: "+962790000000", appointment: null };
+    const confirm = { ...call, appointment: "الأحد الساعة 4" };
+    assert.ok(callTaskTitle(call).startsWith(callTitleStart(call)));
+    assert.ok(callTaskTitle(confirm).startsWith(callTitleStart(confirm)));
+    assert.ok(!callTaskTitle(confirm).startsWith(callTitleStart(call)));
+    assert.ok(!callTaskTitle(call).startsWith(callTitleStart(confirm)));
   });
 
   it("reads numbers the way a phone dials them", () => {
