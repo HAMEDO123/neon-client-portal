@@ -960,6 +960,7 @@ const AUTO_SCHEMA = {
     cancel_appointment: { type: 'boolean', description: 'true ONLY if the client insisted on cancelling a second time (after you tried to keep him) and your reply accepts the cancellation' },
     job_application: { type: 'boolean', description: 'true if the sender is applying for a job / sending a CV or portfolio' },
     nothing_to_answer: { type: 'boolean', description: 'true when reply is false only because the client just closed the conversation (thanks, ok, a courtesy) and nothing needs an answer' },
+    asks_if_bot: { type: 'boolean', description: 'true if the client asks whether he is talking to a bot / AI / automatic replies or a real person, or says the replies feel automatic; then reply must be false' },
     sensitive: { type: 'string', description: 'if the client brings up a sensitive matter the team must handle: cheques (whose name to write one to), commercial registration or company papers, tax number or tax invoices, bank account details, official or legal documents, guarantees: short Arabic note of what he asked (e.g. «بدو يعرف باسم مين يكتب الشيك»); then reply must be false. Otherwise empty' },
     critical: { type: 'boolean', description: 'true if the client threatens violence or damage, harasses, threatens legal action, or anything dangerous/urgent; still reply with a short calming message' },
   },
@@ -976,8 +977,8 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
   * the message is automated (another business's bot or auto-reply, OTP, notification) — never reply to bots;
   * the client only closed the conversation ("thanks", "ok", 👍, a sticker) and nothing needs answering;
   * it is a real complaint or dispute about our work or service, or needs the owner's decision (custom price, discount beyond the business info, contract terms, payment problems).
-  * the client EXPLICITLY asks whether he is talking to a bot, an AI, an automatic system, or a real human (reason: «الزبون يسأل إذا كان يحكي مع شخص حقيقي»). Never claim to be human and never deny being automated; the owner will answer this personally.
-- "مين انت؟" / "مين معي؟" / "مين حضرتك؟" is a question about identity, not about being a bot: answer it naturally with the company (for example «معك شركة نيون للتصميم الداخلي والخارجي») and continue the conversation. Do not claim to be a specific person.
+  * the client asks whether he is talking to a bot, an AI, an automatic system, or a real human, or says he feels the replies are automatic («إنت بوت؟», «حاسس انت رد آلي», «في حدا حقيقي؟») (reason: «الزبون يسأل إذا كان يحكي مع شخص حقيقي», and set asks_if_bot=true). Never claim to be human and never deny being automated; the team is told and answers him personally.
+- "مين انت؟" / "مين معي؟" / "مين حضرتك؟" is a question about identity, not about being a bot: answer it naturally with the name شادي and the company (for example «معك شادي من شركة نيون للتصميم الداخلي والخارجي») and continue the conversation. Do not add a job title and do not claim to be human.
 - Voice notes: a line «[Voice note] «...»» is the client's voice note, transcribed automatically: treat the quoted text as what he said and answer it exactly like a text message, without mentioning the voice note or the transcription. Speech-to-text can mishear names and numbers: if one that matters (an area, a phone number, a time) looks wrong or unclear, ask him to confirm it. A bare [Voice note] with no text could not be made out: never mention it and never ask the client to write it out (the owner has been alerted and will listen). If the client's latest messages are only bare voice notes, set reply=false and nothing_to_answer=true; if he also sent text messages, answer the text only.
 - Job seekers: if the person asks about work with us (فرص عمل، وظيفة، توظيف، شغل عندكم، تدريب، بدي أشتغل معكم), even with no file and even if he mentions design (for example «هل لديكم فرص عمل لتصميم داخلي»), he is looking for a JOB, not a client: thank him with «شكراً على اهتمامك», ask him to send his CV and portfolio here and say the management will review them and contact him. Never promise there is an opening. No sales talk, no prices, no visit. Set job_application=true.
 - Pictures, PDFs and videos: the pictures and PDF documents in this conversation, and a few still frames taken from each recent video (you cannot watch the video itself: never say you watched it), are attached after it, each labelled with when it was sent and by whom (CLIENT or ME). A PDF can be a plan, a quotation or a CV: read it. Look at them and answer about what they really show: a plan or sketch with dimensions (read the numbers; you may use them to work out the area and the price, and ask him to confirm a number that is unclear), a room, a site or a building. Mention briefly what you see when it helps, but no design ideas or suggestions in chat (those come after the visit). Only what you can actually see: never guess or invent details. An [Image], [Video] or PDF [Document] line with nothing attached could not be loaded: never pretend you saw it; ask what it shows or answer the rest of his message.
@@ -1057,6 +1058,19 @@ function humanDelay(first, parts) {
   const rnd = (a, b) => a + Math.random() * (b - a);
   const len = parts.join('').length;
   return Math.round(Math.min(120, (first ? rnd(20, 40) : rnd(35, 75)) + Math.min(30, len / 12)));
+}
+/** a client asked whether he is talking to a bot: no reply, the team groups get it (once per client message) */
+async function notifyBotAsk(c) {
+  if (!sock || state.status !== 'open') return;
+  const last = c.messages.filter((m) => !m.fromMe).at(-1);
+  if (c.botAsked && last && c.botAsked === last.id) return;
+  c.botAsked = last?.id || String(nowS()); saveSoon();
+  const since = c.messages.slice(c.messages.map((m) => !!m.fromMe).lastIndexOf(true) + 1).filter((m) => !m.fromMe);
+  const said = since.map((m) => String(m.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ').slice(0, 500);
+  const sm = summary(c);
+  const text = ['🙋 *زبون بسأل إذا بيحكي مع إنسان*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null,
+    said ? `رسالته: «${said}»` : null, 'ما ردّيت عليه. حدا من الفريق يرد عليه أو يرنله هلأ.'].filter(Boolean).join('\n');
+  await postApptText(text);
 }
 function needsYou(c, reason) {
   c.needsYou = { ts: nowS(), reason: reason || 'يحتاج ردك' };
@@ -1391,6 +1405,11 @@ async function runAuto(jid) {
       .map((s) => String(s || '').trim()).filter(Boolean)).slice(0, 6);
     for (let i = 0; i < parts.length; i++) if (!/^https?:\/\//.test(parts[i])) parts[i] = parts[i].replace(/(?<!\.)\.\s*$/, '').trim();
     const text = parts.join('\n');
+    if (out.asks_if_bot && !out.critical) {
+      console.log(new Date().toISOString(), 'auto: client asks if it is a bot, team told', c.name || jid);
+      await notifyBotAsk(c).catch((e) => console.log('bot-question post failed:', e.message));
+      return needsYou(c, 'الزبون يسأل إذا كان يحكي مع شخص حقيقي: الفريق يرد عليه');
+    }
     const touchyNote = String(out.sensitive || '').trim().replace(/^(true|false)$/i, '');
     if (touchyNote && !out.critical) {
       console.log(new Date().toISOString(), 'auto: sensitive (claude), team told', c.name || jid, '-', touchyNote);
