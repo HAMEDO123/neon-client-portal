@@ -1003,6 +1003,14 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - Otherwise reply=true.
 - To thank someone for his interest say «شكراً على اهتمامك» / «شكراً لاهتمامك». «يعطيك العافية» is only a greeting or thanks for effort: never «يعطيك العافية على اهتمامك».
 - Write like a real person from the team texting on WhatsApp, not like a bot: everyday Jordanian phrasing, warm and simple, match the client's tone and energy. Vary greetings and wording; avoid stock phrases such as «كيف يمكنني مساعدتك» or «يسعدنا خدمتك» and avoid repeating the same opening as earlier in the conversation. Do not greet again if you already greeted in this conversation. Use the client's name only occasionally.
+- What gives a bot away (a client wrote «حاسس انت رد آلي» after replies like these), never do it:
+  * repeating back what the client just said before answering («تمام، شقة أو مكتب»);
+  * sums written as formulas with × and = («160 متر × 2 = 320 دينار»): say it the way people talk, «الداخلي بيطلع 320 والخارجي 700، يعني المجموع 1020 دينار بدل 3570»;
+  * formal or written-Arabic words: هل، فقط، يمكنني، نودّ، بالإضافة إلى، حضرتك. Say «بدك داخلي بس ولا خارجي كمان؟», not «هل هو تصميم داخلي فقط ولا بدك كمان خارجي؟»;
+  * three long, tidy messages every time: most replies are one or two short messages, sometimes only a few words;
+  * starting every reply with «تمام» or «أكيد»: often just answer straight away;
+  * reciting what the offer includes in brochure words: when it has to be said, one quick casual line («وبيشمل المخططات التنفيذية والـ3D والجولة الافتراضية»);
+  * a perfectly organised answer to everything at once. Sound like a busy salesperson texting from his phone: short, natural, a bit loose.
 - Split the reply into 1 to 3 separate messages the way people text (for example a short greeting, then the main point, then the question). Each message short; never split in the middle of a sentence. A very short reply can be a single message.`;
 
 // a website link inside a sentence (RTL text, a dot after it) is often not tappable on WhatsApp:
@@ -1044,6 +1052,12 @@ async function notifySensitive(c, what) {
   await postApptText(text);
 }
 
+/** seconds after the client's message a person would answer: a first message 20–40 s, otherwise 35–75 s, plus reading/typing time for a longer reply (at most 2 min) */
+function humanDelay(first, parts) {
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const len = parts.join('').length;
+  return Math.round(Math.min(120, (first ? rnd(20, 40) : rnd(35, 75)) + Math.min(30, len / 12)));
+}
 function needsYou(c, reason) {
   c.needsYou = { ts: nowS(), reason: reason || 'يحتاج ردك' };
   saveSoon();
@@ -1375,6 +1389,7 @@ async function runAuto(jid) {
     if (nowS() - (lastManualAt.get(jid) || 0) < AUTO.manualPauseSec) return;
     const parts = linkOwnMessage((Array.isArray(out.messages) ? out.messages : [out.text || ''])
       .map((s) => String(s || '').trim()).filter(Boolean)).slice(0, 6);
+    for (let i = 0; i < parts.length; i++) if (!/^https?:\/\//.test(parts[i])) parts[i] = parts[i].replace(/(?<!\.)\.\s*$/, '').trim();
     const text = parts.join('\n');
     const touchyNote = String(out.sensitive || '').trim().replace(/^(true|false)$/i, '');
     if (touchyNote && !out.critical) {
@@ -1427,11 +1442,20 @@ async function runAuto(jid) {
     const offHours = apptStart && hoursProblem(apptStart);
     if (offHours) { console.log(new Date().toISOString(), 'auto: blocked (hours)', c.name || jid, apptStart, offHours); return needsYou(c, `الوقت المتفق عليه (${slotLabel(apptStart)}): ${offHours}`); }
 
+    // a person takes a while to pick up the phone and read: wait until a human-looking moment, then type
+    const deadline = last.ts + humanDelay(isFirstMessage(c, last), parts);
+    const idle = deadline - 6 - nowS();
+    if (idle > 0) {
+      await new Promise((r) => setTimeout(r, idle * 1000));
+      const now2 = c.messages[c.messages.length - 1];
+      if (!settings.autoReply || c.noAuto || now2.fromMe || nowS() - (lastManualAt.get(jid) || 0) < AUTO.manualPauseSec) return;
+      if (now2.id !== last.id) { scheduleAuto(c, now2); return; } // the client wrote more meanwhile: answer it all together
+    }
     // send the parts one by one, each with its own "typing…", like a person texting
     autoSending.add(jid);
     try {
       for (let i = 0; i < parts.length; i++) {
-        if (i === 0) await showTyping(jid, last.ts + (isFirstMessage(c, last) ? AUTO.firstTargetSec : AUTO.targetSec));
+        if (i === 0) await showTyping(jid, deadline);
         else {
           await sock.sendPresenceUpdate('composing', jid).catch(() => {});
           await new Promise((r) => setTimeout(r, Math.min(4000, Math.max(1200, parts[i].length * 50))));
