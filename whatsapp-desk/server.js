@@ -960,6 +960,7 @@ const AUTO_SCHEMA = {
     cancel_appointment: { type: 'boolean', description: 'true ONLY if the client insisted on cancelling a second time (after you tried to keep him) and your reply accepts the cancellation' },
     job_application: { type: 'boolean', description: 'true if the sender is applying for a job / sending a CV or portfolio' },
     nothing_to_answer: { type: 'boolean', description: 'true when reply is false only because the client just closed the conversation (thanks, ok, a courtesy) and nothing needs an answer' },
+    sensitive: { type: 'string', description: 'if the client brings up a sensitive matter the team must handle: cheques (whose name to write one to), commercial registration or company papers, tax number or tax invoices, bank account details, official or legal documents, guarantees: short Arabic note of what he asked (e.g. «بدو يعرف باسم مين يكتب الشيك»); then reply must be false. Otherwise empty' },
     critical: { type: 'boolean', description: 'true if the client threatens violence or damage, harasses, threatens legal action, or anything dangerous/urgent; still reply with a short calming message' },
   },
 };
@@ -980,6 +981,7 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - Voice notes: a line «[Voice note] «...»» is the client's voice note, transcribed automatically: treat the quoted text as what he said and answer it exactly like a text message, without mentioning the voice note or the transcription. Speech-to-text can mishear names and numbers: if one that matters (an area, a phone number, a time) looks wrong or unclear, ask him to confirm it. A bare [Voice note] with no text could not be made out: never mention it and never ask the client to write it out (the owner has been alerted and will listen). If the client's latest messages are only bare voice notes, set reply=false and nothing_to_answer=true; if he also sent text messages, answer the text only.
 - Job seekers: if the person asks about work with us (فرص عمل، وظيفة، توظيف، شغل عندكم، تدريب، بدي أشتغل معكم), even with no file and even if he mentions design (for example «هل لديكم فرص عمل لتصميم داخلي»), he is looking for a JOB, not a client: thank him with «شكراً على اهتمامك», ask him to send his CV and portfolio here and say the management will review them and contact him. Never promise there is an opening. No sales talk, no prices, no visit. Set job_application=true.
 - Pictures, PDFs and videos: the pictures and PDF documents in this conversation, and a few still frames taken from each recent video (you cannot watch the video itself: never say you watched it), are attached after it, each labelled with when it was sent and by whom (CLIENT or ME). A PDF can be a plan, a quotation or a CV: read it. Look at them and answer about what they really show: a plan or sketch with dimensions (read the numbers; you may use them to work out the area and the price, and ask him to confirm a number that is unclear), a room, a site or a building. Mention briefly what you see when it helps, but no design ideas or suggestions in chat (those come after the visit). Only what you can actually see: never guess or invent details. An [Image], [Video] or PDF [Document] line with nothing attached could not be loaded: never pretend you saw it; ask what it shows or answer the rest of his message.
+- Sensitive matters: cheques (and whose name a cheque is written to), commercial registration, company or tax papers, tax invoices, bank account details, official or legal documents, guarantees: never answer them yourself, not even with a name or «تمام». Set reply=false and fill sensitive with a short note; the team is told and answers him.
 - Phone call: when the client offers to call us or says he would rather talk on the phone («ارنلك؟», «ارنلك افضل», «بتصل عليكم», «بحكي معك تلفون», «شو رقمكم؟», «في رقم اتصل عليه؟»), that is a request for our number, even when it is worded as a statement and even in the middle of another topic. Answer THAT first, never skip it and never carry on with the previous topic as if he had not said it: give him the company's number from the business info and say it is this same WhatsApp number, for example «أكيد، رن على نفس هالرقم 0775880677، وبنحكي بالتفاصيل.». If he asks us to call him instead («رنلي», «اتصلوا فيني»), say the team will call him and also give him the number in case he wants to call first.
 - Execution and supervision: when the client asks whether our price or offer includes execution or supervision, or asks in any way that could mean that («سعركم كامل مع التنفيذ؟», «شامل التنفيذ؟», «بتنفذوا كمان؟» right after a price), START the reply with a clear no: the design price does NOT include execution or supervision. Never open with «أكيد» or «آه» or anything that sounds like yes to the price question. Say it like «لا، سعر التصميم ما بيشمل التنفيذ والإشراف. بنقدمهم كمان، وسعرهم بيتحدد بالعقد حسب المشروع.», then carry on as usual (the free visit). Never give a number for execution or supervision.
 - Plans: when the client sent a floor plan (PDF or picture) and has not told us the area himself, do NOT ask him for the interior area: work it out yourself from the plan. This overrides the business info where it says to always ask the client for the areas: with a plan in hand, asking him is wrong. Use the dimensions written on it (usually in cm) and the outer walls of every floor shown, add the floors up, and round to a sensible number (for example «حوالي 200 متر للطابقين»). Then give the design price from it exactly as the pricing rules say, and say clearly it is approximate, worked out from the plan, and that we confirm it when we come to take the measurements (for example «حسبتلك من المخطط: المساحة الداخلية للطابقين تقريباً 200 متر، يعني التصميم الداخلي تقريباً 400 دينار بدل 1400. هاد سعر تقريبي، وبنأكده لما نيجي ناخد القياسات.»). If he already gave an area, use his number. A floor plan rarely shows the exterior: ask for the exterior area only if he wants exterior design too. Only when the plan has no readable dimensions or scale, ask him for the area as usual.
@@ -1017,6 +1019,29 @@ function linkOwnMessage(parts) {
     for (const l of links) if (!out.includes(l)) out.push(l);
   }
   return out;
+}
+
+// sensitive matters (cheques, commercial registration, tax papers, bank details…): the bot never answers, the team is told
+const SENSITIVE_RE = /(?:^|[^\u0600-\u06FF])(?:[ولف])?(?:ال)?(شيك|شيكات|شاك|شكات|شيكين)(?![\u0600-\u06FF])(?!\s*(?:عل|ع ))|((?:سجل|تسجيل|تسجيلة)\s*(?:ال)?تجاري|سجل الشركة|السجل الضريبي|رقم ضريبي|الرقم الضريبي|فاتورة ضريبية|كمبيالة|كمبيالات|كفالة بنكية|رقم الحساب|رقم حساب|آيبان|ايبان|iban|cheque)/i;
+/** the sensitive word in the client's messages since our last one ('' when none) */
+function sensitiveHit(c) {
+  const since = c.messages.slice(c.messages.map((m) => !!m.fromMe).lastIndexOf(true) + 1);
+  for (const m of since) { const x = String(m.text || '').match(SENSITIVE_RE); if (x) return (x[1] || x[2] || '').trim(); }
+  return '';
+}
+/** a client brought up something sensitive: no reply, the team groups get it (once per client message) */
+async function notifySensitive(c, what) {
+  if (!sock || state.status !== 'open') return;
+  const ins = c.messages.filter((m) => !m.fromMe);
+  const last = ins.at(-1);
+  if (c.sensitiveAsked && last && c.sensitiveAsked === last.id) return;
+  c.sensitiveAsked = last?.id || String(nowS()); saveSoon();
+  const since = c.messages.slice(c.messages.map((m) => !!m.fromMe).lastIndexOf(true) + 1).filter((m) => !m.fromMe);
+  const said = since.map((m) => String(m.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ').slice(0, 500);
+  const sm = summary(c);
+  const text = ['🔒 *موضوع حساس، ما ردّيت*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null, `الموضوع: ${what}`,
+    said ? `رسالته: «${said}»` : null, 'ما ردّيت عليه بشي. تواصلوا معه وردّوا إنتو.'].filter(Boolean).join('\n');
+  await postApptText(text);
 }
 
 function needsYou(c, reason) {
@@ -1295,6 +1320,12 @@ async function runAuto(jid) {
   if (!last || last.fromMe) return;                                  // already answered
   if (last.transcribing) return;                                     // its transcript will schedule the reply
   if (nowS() - (lastManualAt.get(jid) || 0) < AUTO.manualPauseSec) return; // owner is handling it
+  const touchy = sensitiveHit(c);
+  if (touchy) {
+    console.log(new Date().toISOString(), 'auto: sensitive (' + touchy + '), team told', c.name || jid);
+    notifySensitive(c, touchy).catch((e) => console.log('sensitive post failed:', e.message));
+    return needsYou(c, 'موضوع حساس (' + touchy + '): ما في رد تلقائي، الفريق يرد');
+  }
   const log = (autoLog.get(jid) || []).filter((t) => nowS() - t < AUTO.windowSec);
   if (log.length >= AUTO.maxPerWindow) return needsYou(c, 'توقف الرد التلقائي مؤقتاً في هذه المحادثة: 30 رداً خلال 3 ساعات (حماية من محادثة آلية لا تنتهي)');
   // per-chat cooldown: answer as soon as the hour since the last auto reply is up
@@ -1345,6 +1376,12 @@ async function runAuto(jid) {
     const parts = linkOwnMessage((Array.isArray(out.messages) ? out.messages : [out.text || ''])
       .map((s) => String(s || '').trim()).filter(Boolean)).slice(0, 6);
     const text = parts.join('\n');
+    const touchyNote = String(out.sensitive || '').trim().replace(/^(true|false)$/i, '');
+    if (touchyNote && !out.critical) {
+      console.log(new Date().toISOString(), 'auto: sensitive (claude), team told', c.name || jid, '-', touchyNote);
+      await notifySensitive(c, touchyNote).catch((e) => console.log('sensitive post failed:', e.message));
+      return needsYou(c, 'موضوع حساس: ' + touchyNote);
+    }
     if (out.critical) {
       console.log(new Date().toISOString(), 'auto: CRITICAL', c.name || jid, '-', out.reason);
       await markCritical(c, out.reason, last.text);
@@ -2062,7 +2099,7 @@ const FOLLOW_SCHEMA = { type: 'object', required: ['send', 'message', 'reason'],
   message: { type: 'string', description: 'the one WhatsApp follow-up message; empty when send is false' },
   reason: { type: 'string', description: 'short reason for the decision (for the owner log)' } } };
 const FOLLOW_MSG = `The message: one WhatsApp message of 2 to 3 short lines in the Jordanian dialect of the conversation (هسا/هلأ, never Gulf words like الحين). Start with «مرحبا، يعطيك العافية» (يعطيكِ for a woman, يعطيكم when unsure) and «معك فريق نيون». Mention specifically what they talked about (the project, its size, and the price we gave). If the price per metre we gave in the conversation is not the current offer in business_info, give the current one, calculated the same way, and say it «صار». End with one easy question that moves it forward (did they decide, or a free no-obligation visit: morning or afternoon?; if a visit does not fit, for example the client is abroad, offer a short call instead). Warm, no pressure, never a reproach like «ما رديت». Use the gender the conversation shows; if unknown, address them in the plural. Never invent facts that are not in the conversation or business_info. Do not mention payment.`;
-const FOLLOW_NOT = `we are the ones who owe them something (for example we promised a quotation, to call them, or to check the price with the management), so the team must act, not a follow-up; it is an existing project client, a supplier, a staff member, a personal chat, a job applicant, a marketer selling us something, or another business's automatic message; or the job is small: a single wall, a corner, one piece, or 15 m² or less in total (the owner: «الي زي هيك مساحات قليلة سيبك منهم», «لحد 15 متر»; when the size is still unknown this does not apply); or the client told us he will come back to us himself once something on his side happens, and nothing in the conversation says it has happened yet: he has not bought or found the apartment or house, has not got the keys, the building is not finished, he is waiting for the plans or for money, or he will write when he decides or "if he wants" (for example «إن شاء الله هاي الفترة رح اشتري شقة، بعد ما اتواصل معكم», «لما استلم الشقة بحكيكم», «إذا حبيت برجعلك»). Then the next step is his and he said so: a follow-up only pushes him, so send=false (the owner: «المفروض ما بعثت لانه اذا قرأت المحادثة بتعرف انها لسا ما شرت شقة»)`;
+const FOLLOW_NOT = `we are the ones who owe them something (for example we promised a quotation, to call them, or to check the price with the management), so the team must act, not a follow-up; it is an existing project client, a supplier, a staff member, a personal chat, a job applicant, a marketer selling us something, or another business's automatic message; or the job is small: a single wall, a corner, one piece, or 15 m² or less in total (the owner: «الي زي هيك مساحات قليلة سيبك منهم», «لحد 15 متر»; when the size is still unknown this does not apply); or the client told us he will come back to us himself once something on his side happens, and nothing in the conversation says it has happened yet: he has not bought or found the apartment or house, has not got the keys, the building is not finished, he is waiting for the plans or for money (for example «إن شاء الله هاي الفترة رح اشتري شقة، بعد ما اتواصل معكم», «لما استلم الشقة بحكيكم», «لما يخلص البناء بحكيكم»). Read the whole conversation to see it. Then a follow-up only pushes him, so send=false. This is ONLY for a real event on his side that has not happened yet: a plain «بردلك خبر», «بفكر وبرجعلك», «بشاور وبحكيك» or «إذا بدي بحكيك» with nothing like that pending is NOT this case, follow up on it as usual (the owner: «ابعث للي حكى بردلك خبر عادي ... بس اذا بردلك خبر لحال عادي») (the owner: «المفروض ما بعثت لانه اذا قرأت المحادثة بتعرف انها لسا ما شرت شقة»)`;
 const FOLLOW_RULES = `
 
 FOLLOW-UP TASK (not a reply). The client went quiet a few days ago after saying they would think about it / get back to us / check with someone. Read the whole conversation, then decide whether to send ONE gentle follow-up now.
