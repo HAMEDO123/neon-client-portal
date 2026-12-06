@@ -69,13 +69,14 @@ describe("how late an arrival is", () => {
     assert.equal(lateHours(hours, "14:20", 5), 4);
   });
 
-  it("gives the allowance at the start only, then counts from the start", () => {
-    // The owner, 2026-11-19: "the 5 minutes allowance is only for 11 am".
-    // 12:05 is 65 minutes after 11:00, so two hours; 13:03 is three.
+  it("takes the allowance off every arrival, then counts from the end of it", () => {
+    // The owner, 2026-12-06: "رجع ال5 دقايق سماحية". 12:05 is an hour past
+    // 11:05, so one hour; a minute more is two.
     assert.equal(lateHours(hours, "12:00", 5), 1);
-    assert.equal(lateHours(hours, "12:01", 5), 2);
-    assert.equal(lateHours(hours, "12:05", 5), 2);
-    assert.equal(lateHours(hours, "13:03", 5), 3);
+    assert.equal(lateHours(hours, "12:05", 5), 1);
+    assert.equal(lateHours(hours, "12:06", 5), 2);
+    assert.equal(lateHours(hours, "13:03", 5), 2);
+    assert.equal(lateHours(hours, "17:04", 5), 6);
   });
 
   it("never charges more than a day, however wrong the reading", () => {
@@ -416,7 +417,8 @@ describe("a day that is always eight hours", () => {
     // this file, so it is an hour here: 11:06 works until 8, not until 7:06.
     assert.equal(endOfDayMinutes(studio, MON, "11:06"), 20 * 60);
     assert.equal(endOfDayMinutes(studio, MON, "12:00"), 20 * 60, "an hour late to the minute");
-    assert.equal(endOfDayMinutes(studio, MON, "12:01"), 21 * 60, "a minute more is another hour");
+    assert.equal(endOfDayMinutes(studio, MON, "12:05"), 20 * 60, "an hour past the allowance");
+    assert.equal(endOfDayMinutes(studio, MON, "12:06"), 21 * 60, "a minute more is another hour");
     assert.equal(endOfDayMinutes(studio, MON, "14:00"), 22 * 60);
   });
 
