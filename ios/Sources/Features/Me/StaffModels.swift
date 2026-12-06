@@ -46,6 +46,9 @@ struct TodayResponse: Decodable {
     let hours: WorkHours
     let tasks: [StaffTask]
     let tomorrow: [StaffTask]
+    /// When the fingerprint saw them in and when they clock out by
+    /// (DayClockCard.swift). Missing from a server before 2026-12-06.
+    var clock: TodayClock? = nil
 }
 
 /// The day in the employee's own words: the whole text, and the lines it is

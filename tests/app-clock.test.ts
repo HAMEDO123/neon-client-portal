@@ -164,6 +164,17 @@ describe("where it is wired in", () => {
     assert.match(card, /let clock: AppClock\n/);
   });
 
+  // 2026-12-06: "بدي تبينلي عالصفحة الرئيسية للكل اي ساعه بصم ومتى لازم يبصم خروج".
+  it("puts everybody's clock-in and clock-out-by on the phone's Today", () => {
+    const route = read("src", "app", "api", "mobile", "today", "route.ts");
+    assert.match(route, /const clock = await myClockDay\(employee\.id, day\.dayKey, day\.hours, timeZone\)/);
+    assert.match(route, /clock: \{ \.\.\.clock, timeZone \}/);
+    const today = read("ios", "Sources", "Features", "Me", "TodayView.swift");
+    assert.match(today, /if let clock = day\.clock, clock\.working \{\s*DayClockCard\(clock: clock\)/);
+    const model = read("ios", "Sources", "Features", "Me", "StaffModels.swift");
+    assert.match(model, /var clock: TodayClock\? = nil/);
+  });
+
   it("shows the manager where each one was made", () => {
     const page = read("src", "app", "admin", "(dashboard)", "attendance", "page.tsx");
     assert.match(page, /<AppPunchList punches=\{appPunches\}/);

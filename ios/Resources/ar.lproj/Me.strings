@@ -149,6 +149,21 @@
 "Remove this item" = "احذف هذا الغرض";
 "How many" = "العدد";
 
+/* The day's clock-in and clock-out (DayClockCard.swift) */
+"Not clocked in yet" = "لسا ما بصمت";
+"The day starts at %@. Clock in on the fingerprint." = "الدوام بيبلّش الساعة %@. بصّم على البصمة.";
+"Your day" = "يومك";
+"Clocked in" = "بصمت دخول";
+"Clocked out" = "بصمت خروج";
+"Clock out by" = "لازم تبصم خروج";
+"You clocked in %@ after the start" = "بصمت متأخر %@";
+"you stepped out %@" = "وطلعت %@";
+" and " = " ";
+"%@, so your day ends at %@ instead of %@." = "%@، فدوامك بيخلص الساعة %@ بدل %@.";
+"%d min" = "%d دقيقة";
+"%d h" = "%d ساعة";
+"%d h %d min" = "%d ساعة و%d دقيقة";
+
 /* Clocking in from the app (AppClockCard.swift) */
 "Clock in from the app" = "تسجيل الحضور من التطبيق";
 "Recorded with where you are, like the fingerprint at the studio." = "بينسجّل مع مكانك، متل البصمة بالمكتب.";

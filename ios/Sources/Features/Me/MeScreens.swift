@@ -36,6 +36,18 @@ enum MeScreens {
         case "me-tasks-fixture": return AnyView(TasksView(preview: MeFixtures.tasks))
         case "me-tasks-fixture-late": return AnyView(MeFixtureTasks(filter: .late))
         case "me-tasks-fixture-review": return AnyView(MeFixtureTasks(filter: .review))
+        // The day's clock card (DayClockCard.swift): in late, and not in yet.
+        case "me-dayclock-fixture":
+            return AnyView(NeonScroll(spacing: NeonSpace.stack, lazy: false) {
+                DayClockCard(clock: .init(working: true, startsAt: "2026-12-06T08:00:00.000Z", usualEnd: "2026-12-06T16:00:00.000Z", arrivedAt: "2026-12-06T08:42:00.000Z", departedAt: nil, endsAt: "2026-12-06T17:00:00.000Z", moved: true, lateMinutes: 42, lateHours: 1, awayMinutes: 0, awayHours: 0, openHours: false, timeZone: "Asia/Amman"))
+                DayClockCard(clock: .init(working: true, startsAt: "2026-12-06T08:00:00.000Z", usualEnd: "2026-12-06T16:00:00.000Z", arrivedAt: "2026-12-06T07:58:00.000Z", departedAt: nil, endsAt: "2026-12-06T16:00:00.000Z", moved: false, lateMinutes: 0, lateHours: 0, awayMinutes: 0, awayHours: 0, openHours: false, timeZone: "Asia/Amman"))
+                DayClockCard(clock: .init(working: true, startsAt: "2026-12-06T08:00:00.000Z", usualEnd: "2026-12-06T16:00:00.000Z", arrivedAt: nil, departedAt: nil, endsAt: nil, moved: false, lateMinutes: 0, lateHours: 0, awayMinutes: 0, awayHours: 0, openHours: false, timeZone: "Asia/Amman"))
+            })
+        // Before today's clock-in: the button.
+        case "me-clock-fixture-open":
+            return AnyView(NeonScroll(spacing: NeonSpace.stack, lazy: false) {
+                AppClockCard(clock: .init(allowed: true, punches: [], clockedIn: false))
+            })
         case "me-clock-fixture":
             return AnyView(NeonScroll(spacing: NeonSpace.stack, lazy: false) {
                 AppClockCard(clock: .init(allowed: true, punches: [.init(time: "10:58 AM", link: "https://maps.google.com/?q=31.95,35.91")], clockedIn: true))

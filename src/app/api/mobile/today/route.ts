@@ -3,6 +3,8 @@ import { mobileEmployee } from "@/lib/mobile-auth";
 import { myDay } from "@/lib/now-next-queries";
 import { tasksForDay } from "@/lib/employee-tasks";
 import { linesOf, reportForDay } from "@/lib/daily-report";
+import { myClockDay } from "@/lib/clock-day";
+import { getTimezone } from "@/lib/settings";
 
 // The employee's own day: what now, what it is for, what next, and the work
 // that sits on today — the same three questions the portal's home answers.
@@ -27,6 +29,13 @@ export async function GET(request: Request) {
   // finished rather than remembered on another one at the end of the day.
   const report = await reportForDay(employee.id, day.dayKey);
 
+  // When the device saw them in and when they have to be gone by — the
+  // website home's clock card, for everybody (2026-12-06: "بدي تبينلي عالصفحة
+  // الرئيسية للكل اي ساعه بصم ومتى لازم يبصم خروج"). Times are ISO instants;
+  // `timeZone` is the studio's, for reading them as the wall clock there.
+  const timeZone = await getTimezone();
+  const clock = await myClockDay(employee.id, day.dayKey, day.hours, timeZone);
+
   return NextResponse.json({
     dayKey: day.dayKey,
     report: {
@@ -38,5 +47,6 @@ export async function GET(request: Request) {
     hours: day.hours,
     tasks: today,
     tomorrow,
+    clock: { ...clock, timeZone },
   });
 }

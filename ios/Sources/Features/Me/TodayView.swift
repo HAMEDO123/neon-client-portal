@@ -42,6 +42,10 @@ struct TodayView: View {
 
                     if let day {
                         TodayHero(dayKey: day.dayKey, employeeName: employeeName, tasks: day.tasks)
+                        // When they clocked in and when they clock out by, for everybody.
+                        if let clock = day.clock, clock.working {
+                            DayClockCard(clock: clock)
+                        }
                         NowNextCard(state: day.nowNext, hours: day.hours)
 
                         // Written where the work is, a line at a time. The
