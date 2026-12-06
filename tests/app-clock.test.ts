@@ -151,6 +151,19 @@ describe("where it is wired in", () => {
     assert.match(web, /Clock out on the fingerprint at the studio\./);
   });
 
+  // 2026-12-06, "ليش البصمة عند وائل مش طالعة": the card read get/me/clock
+  // from a .task on a Group holding only `if clock.allowed`, and SwiftUI
+  // never runs a task on an empty Group, so the card never appeared.
+  it("is read by the Today page, so the phone card can appear at all", () => {
+    const today = read("ios", "Sources", "Features", "Me", "TodayView.swift");
+    assert.match(today, /readFresh\("me\/clock", as: AppClockCard\.AppClock\.self\)/);
+    assert.match(today, /if let appClock, appClock\.allowed \{\s*AppClockCard\(clock: appClock\)/);
+    assert.match(today, /async let clockTask: Void = loadClock\(\)/);
+    const card = read("ios", "Sources", "Features", "Me", "AppClockCard.swift");
+    assert.doesNotMatch(card, /\.task \{/);
+    assert.match(card, /let clock: AppClock\n/);
+  });
+
   it("shows the manager where each one was made", () => {
     const page = read("src", "app", "admin", "(dashboard)", "attendance", "page.tsx");
     assert.match(page, /<AppPunchList punches=\{appPunches\}/);

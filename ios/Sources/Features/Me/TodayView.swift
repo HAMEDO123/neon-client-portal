@@ -16,6 +16,10 @@ struct TodayView: View {
     @State private var cachedAt: Date?
     @State private var errorMessage: String?
     @State private var employeeName: String?
+    /// get/me/clock — whether the manager turned clocking in from the app on
+    /// for this person (AppClockCard.swift), read here because the card is not
+    /// drawn until it is known.
+    @State private var appClock: AppClockCard.AppClock?
     @State private var showAlerts = false
 
     var body: some View {
@@ -49,7 +53,9 @@ struct TodayView: View {
                         }
                         // What this phone shares with the team map, and when.
                         // Clock in from here, for whoever the manager turned it on for.
-                        AppClockCard()
+                        if let appClock, appClock.allowed {
+                            AppClockCard(clock: appClock) { await loadClock() }
+                        }
                         LocationSharingCard()
 
                         if day.tasks.isEmpty {
@@ -134,7 +140,15 @@ struct TodayView: View {
     private func load() async {
         async let dayTask: Void = loadDay()
         async let meTask: Void = loadName()
-        _ = await (dayTask, meTask)
+        async let clockTask: Void = loadClock()
+        _ = await (dayTask, meTask, clockTask)
+    }
+
+    /// A read that fails keeps the last answer; pulling down asks again.
+    private func loadClock() async {
+        if let fresh = try? await api.readFresh("me/clock", as: AppClockCard.AppClock.self) {
+            appClock = fresh
+        }
     }
 
     private func addToReport(_ line: String) async {

@@ -13,24 +13,23 @@ import SwiftUI
 ///
 ///   GET get/me/clock → { allowed, punches: [{ time, link }], clockedIn }
 ///   POST do/me/clock args [latitude, longitude, accuracy, fixedAtISO] → { ok, time }
+///
+/// The Today page reads get/me/clock and draws this card only when `allowed`.
+/// The card used to read it itself, from a `.task` on a Group whose only child
+/// was that `if` — and SwiftUI never runs a task on a Group with nothing in it.
+/// So the read never happened, and from 2026-11-21 to 2026-12-06 the card
+/// never showed, Wael's phone included ("ليش البصمة عند وائل مش طالعة").
 struct AppClockCard: View {
     @EnvironmentObject var api: APIClient
     @StateObject private var locator = ClockLocator()
-    @State private var clock: AppClock?
+    let clock: AppClock
+    /// Reads get/me/clock again, after a punch is recorded.
+    var reload: () async -> Void = {}
     @State private var busy: Busy?
     @State private var done: String?
     @State private var problem: String?
 
     private enum Busy { case locating, saving }
-
-    #if DEBUG
-    /// The debug router's fixture, reading nothing.
-    private var preview: AppClock?
-    init(preview: AppClock? = nil) {
-        self.preview = preview
-        _clock = State(initialValue: preview)
-    }
-    #endif
 
     struct AppClock: Decodable {
         let allowed: Bool
@@ -46,44 +45,39 @@ struct AppClockCard: View {
     private struct Recorded: Decodable { let time: String }
 
     var body: some View {
-        Group {
-            if let clock, clock.allowed {
-                SectionCard(L("Clock in from the app"), subtitle: L("Recorded with where you are, like the fingerprint at the studio."), symbol: "location.circle.fill", hue: .indigo) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if !clock.punches.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(Array(clock.punches.enumerated()), id: \.offset) { index, punch in
-                                    punchRow(punch, first: index == 0)
-                                }
-                            }
-                        }
-                        // Clocking in only: the clock-out is on the fingerprint
-                        // at the studio (2026-11-21), so once in, it says so.
-                        if clock.clockedIn ?? !clock.punches.isEmpty {
-                            Text(L("Clock out on the fingerprint at the studio."))
-                                .font(.neonFootnote)
-                                .foregroundStyle(Color.neonInk.opacity(0.65))
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            NeonButton(buttonTitle(clock), symbol: "mappin.and.ellipse", kind: .brand, isLoading: busy != nil) {
-                                await record()
-                            }
-                            .disabled(busy != nil)
-                        }
-                        if let done {
-                            Text(done).font(.neonFootnote).foregroundStyle(Color.neonSuccessStrong)
-                        }
-                        if let problem {
-                            Text(problem)
-                                .font(.neonFootnote)
-                                .foregroundStyle(Color.neonDangerStrong)
-                                .fixedSize(horizontal: false, vertical: true)
+        SectionCard(L("Clock in from the app"), subtitle: L("Recorded with where you are, like the fingerprint at the studio."), symbol: "location.circle.fill", hue: .indigo) {
+            VStack(alignment: .leading, spacing: 10) {
+                if !clock.punches.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(clock.punches.enumerated()), id: \.offset) { index, punch in
+                            punchRow(punch, first: index == 0)
                         }
                     }
                 }
+                // Clocking in only: the clock-out is on the fingerprint
+                // at the studio (2026-11-21), so once in, it says so.
+                if clock.clockedIn ?? !clock.punches.isEmpty {
+                    Text(L("Clock out on the fingerprint at the studio."))
+                        .font(.neonFootnote)
+                        .foregroundStyle(Color.neonInk.opacity(0.65))
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    NeonButton(buttonTitle(clock), symbol: "mappin.and.ellipse", kind: .brand, isLoading: busy != nil) {
+                        await record()
+                    }
+                    .disabled(busy != nil)
+                }
+                if let done {
+                    Text(done).font(.neonFootnote).foregroundStyle(Color.neonSuccessStrong)
+                }
+                if let problem {
+                    Text(problem)
+                        .font(.neonFootnote)
+                        .foregroundStyle(Color.neonDangerStrong)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
-        .task { await load() }
     }
 
     private func buttonTitle(_ clock: AppClock) -> String {
@@ -131,7 +125,7 @@ struct AppClockCard: View {
             let time = (try? outcome.result(Recorded.self))?.time ?? ""
             Haptic.success()
             done = L("Recorded at %@, with your location.", time)
-            await load()
+            await reload()
         } catch {
             Haptic.error()
             problem = L(error.localizedDescription)
@@ -139,12 +133,6 @@ struct AppClockCard: View {
         busy = nil
     }
 
-    private func load() async {
-        #if DEBUG
-        if preview != nil { return }
-        #endif
-        clock = try? await api.readFresh("me/clock", as: AppClock.self)
-    }
 }
 
 /// One fresh position, asked for when the button is pressed: the best accuracy
