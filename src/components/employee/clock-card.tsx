@@ -159,16 +159,12 @@ export function ClockCard({ day, timezone, app = null }: { day: ClockDay; timezo
             : "Clock out by then and nothing is taken off."}
       </p>
 
-      {/* The app clocks in and nothing more; the clock-out is on the
-          fingerprint at the studio (2026-11-21: "the clock out from inside the
-          company"), so once in, the card says where instead of a button. */}
+      {/* Once in, the app clocks out too (2026-12-06: "عشان يبصم خروج من
+          التطبيق"); a press after a clock-out moves it later, as a second scan
+          on the fingerprint would. */}
       {app && (
         <>
-          {!done && (
-            <p className="mt-3 rounded-xl bg-paper-soft/70 px-3 py-2 text-xs leading-relaxed text-ink/65">
-              Clock out on the fingerprint at the studio.
-            </p>
-          )}
+          <AppClockButton label={done ? "Clock out again" : "Clock out here"} />
           <AppPunches app={app} />
         </>
       )}

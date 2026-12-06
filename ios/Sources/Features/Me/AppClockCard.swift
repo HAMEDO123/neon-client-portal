@@ -11,7 +11,7 @@ import SwiftUI
 /// beside the fingerprint device's reads, so lateness, the clock-out and the
 /// reminders follow from it unchanged.
 ///
-///   GET get/me/clock → { allowed, punches: [{ time, link }], clockedIn }
+///   GET get/me/clock → { allowed, punches: [{ time, link }], clockedIn, clockedOut }
 ///   POST do/me/clock args [latitude, longitude, accuracy, fixedAtISO] → { ok, time }
 ///
 /// The Today page reads get/me/clock and draws this card only when `allowed`.
@@ -28,14 +28,17 @@ struct AppClockCard: View {
     @State private var busy: Busy?
     @State private var done: String?
     @State private var problem: String?
+    @State private var confirmingOut = false
 
     private enum Busy { case locating, saving }
 
     struct AppClock: Decodable {
         let allowed: Bool
         let punches: [Punch]
-        /// Already in today, on the fingerprint or here. Missing from a server before 2026-11-21.
+        /// Already in today, on the fingerprint or here, so a press is the clock-out. Missing from a server before 2026-11-21.
         let clockedIn: Bool?
+        /// Today has a clock-out too; a later press moves it later. Missing from a server before 2026-12-06.
+        var clockedOut: Bool? = nil
         struct Punch: Decodable, Hashable {
             let time: String
             let link: String?
@@ -45,7 +48,7 @@ struct AppClockCard: View {
     private struct Recorded: Decodable { let time: String }
 
     var body: some View {
-        SectionCard(L("Clock in from the app"), subtitle: L("Recorded with where you are, like the fingerprint at the studio."), symbol: "location.circle.fill", hue: .indigo) {
+        SectionCard(L("Clock in and out from the app"), subtitle: L("Recorded with where you are, like the fingerprint at the studio."), symbol: "location.circle.fill", hue: .indigo) {
             VStack(alignment: .leading, spacing: 10) {
                 if !clock.punches.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -54,13 +57,14 @@ struct AppClockCard: View {
                         }
                     }
                 }
-                // Clocking in only: the clock-out is on the fingerprint
-                // at the studio (2026-11-21), so once in, it says so.
-                if clock.clockedIn ?? !clock.punches.isEmpty {
-                    Text(L("Clock out on the fingerprint at the studio."))
-                        .font(.neonFootnote)
-                        .foregroundStyle(Color.neonInk.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
+                // Once in, the same button clocks out (2026-12-06: "عشان يبصم
+                // خروج من التطبيق"), after a confirmation — a clock-out early
+                // costs the hours left. Until then the app clocked in only.
+                if isIn {
+                    NeonButton(buttonTitle(clock), symbol: "rectangle.portrait.and.arrow.right", kind: .secondary, isLoading: busy != nil) {
+                        confirmingOut = true
+                    }
+                    .disabled(busy != nil)
                 } else {
                     NeonButton(buttonTitle(clock), symbol: "mappin.and.ellipse", kind: .brand, isLoading: busy != nil) {
                         await record()
@@ -78,13 +82,23 @@ struct AppClockCard: View {
                 }
             }
         }
+        .confirmationDialog(L("Clock out now?"), isPresented: $confirmingOut, titleVisibility: .visible) {
+            Button(L("Clock out")) { Task { await record() } }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("Your day is counted to this moment, with where you are."))
+        }
     }
+
+    private var isIn: Bool { clock.clockedIn ?? !clock.punches.isEmpty }
 
     private func buttonTitle(_ clock: AppClock) -> String {
         switch busy {
         case .locating: return L("Finding where you are…")
         case .saving: return L("Recording…")
-        case nil: return L("Clock in here")
+        case nil:
+            if !isIn { return L("Clock in here") }
+            return (clock.clockedOut ?? false) ? L("Clock out again") : L("Clock out here")
         }
     }
 

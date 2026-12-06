@@ -39,6 +39,7 @@ import { guarded, guardedAction, heard, param, optParam, str, oneOf, bool, RpcEr
 import { locationPlanFor, reportLocation, setLocationPermission } from "@/lib/mobile/location-service";
 import { clockInFromApp, myAppClock } from "@/lib/app-clock-store";
 import { writeAppDay } from "@/lib/attendance-sync";
+import { workDayKey } from "@/lib/attendance";
 import { PERMISSIONS } from "@/lib/staff-location";
 import { notifyAdmin } from "@/lib/admin-notifications";
 import { shoppingDedupeKey, shoppingLabel, shoppingMessage } from "@/lib/office-shopping";
@@ -257,22 +258,28 @@ export const reads: ReadRegistry = {
   // app, each { time, link } with a map link to where it was made. An app
   // build shows a "Clock in here" button only when `allowed`.
   //
-  // `clockedIn`: today already has an arrival, from the fingerprint or the app.
-  // The app clocks in and nothing more — the clock-out is on the fingerprint
-  // at the studio (2026-11-21) — so once in, the card hides its button and
-  // says so. A press anyway is refused in words (recordAppPunch).
+  // `clockedIn`: today already has an arrival, from the fingerprint or the app,
+  // so the next press is the clock-out (2026-12-06; until then the app clocked
+  // in only). `clockedOut`: today has a departure too — a later press moves it
+  // later, as a second scan on the fingerprint would. Today is the working
+  // day (DAY_TURNS_AT), so at 00:30 it is still last night.
   "me/clock": guarded(requireEmployee, async (_params, me) => {
     const timezone = await getTimezone();
-    const today = todayKey(timezone);
+    const today = workDayKey(timezone, new Date());
     const app = await myAppClock(me.id, today, timezone);
     const record = app
       ? await prisma.attendanceRecord.findUnique({
           where: { employeeId_day: { employeeId: me.id, day: dayKeyToDate(today) } },
-          select: { arrivedAt: true },
+          select: { arrivedAt: true, departedAt: true },
         })
       : null;
     const punches = app?.punches ?? [];
-    return { allowed: app !== null, punches, clockedIn: punches.length > 0 || record?.arrivedAt != null };
+    return {
+      allowed: app !== null,
+      punches,
+      clockedIn: punches.length > 0 || record?.arrivedAt != null,
+      clockedOut: record?.departedAt != null,
+    };
   }),
 
   // The jobs on the Assign screen, ?week=YYYY-MM-DD (a Sunday; any day in the

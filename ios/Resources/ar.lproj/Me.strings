@@ -171,6 +171,11 @@
 "Recording…" = "عم نسجّل…";
 "Clock in here" = "سجّل حضوري من هون";
 "Clock out here" = "سجّل انصرافي من هون";
+"Clock in and out from the app" = "الحضور والانصراف من التطبيق";
+"Clock out again" = "سجّل انصرافي مرة ثانية";
+"Clock out now?" = "بدك تسجّل انصرافك هلأ؟";
+"Clock out" = "سجّل انصراف";
+"Your day is counted to this moment, with where you are." = "دوامك بينحسب لهاي اللحظة، مع مكانك.";
 "Clock out on the fingerprint at the studio." = "سجّل انصرافك على البصمة بالمكتب.";
 "Where" = "المكان";
 "Recorded at %@, with your location." = "انسجّل الساعة %@ مع مكانك.";

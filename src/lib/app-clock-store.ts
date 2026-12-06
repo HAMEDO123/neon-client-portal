@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/db";
 import { notifyAdmin } from "@/lib/admin-notifications";
-import { APP_CLOCK_PLACES, asPunches, checkClockPlace, clockedInAlert, distanceMetres, isDoubleTap, mapLink, rawFix, readClockFix, readClockPlaces, refusedClockAlert, type ClockFix } from "@/lib/app-clock";
+import { APP_CLOCK_PLACES, asPunches, checkClockPlace, clockedInAlert, distanceMetres, isDoubleTap, mapLink, rawFix, readClockFix, readClockPlaces, refusedClockAlert, type ClockFix, type ClockKind } from "@/lib/app-clock";
 import { getSetting, getTimezone } from "@/lib/settings";
-import { dayKeyIn, dayKeyToDate, formatTimeIn, instantAt, shiftDayKey } from "@/lib/time";
-import type { Punch } from "@/lib/attendance";
+import { dayKeyToDate, formatTimeIn, instantAt, shiftDayKey } from "@/lib/time";
+import { DAY_TURNS_AT, workDayKey, type Punch } from "@/lib/attendance";
 import { Refusal } from "@/lib/refusal";
 
 // The database side of clocking in from the app (lib/app-clock.ts).
@@ -42,7 +42,7 @@ export async function appPunchesBetween(from: Date, to: Date, employeeId?: strin
 type RawPosition = { latitude: unknown; longitude: unknown; accuracy: unknown; fixedAt: unknown };
 
 /**
- * A press of "Clock in here", from the iPhone app or the website: the position
+ * A press of "Clock in here" or "Clock out here", from the iPhone app or the website: the position
  * read, the punch kept — and the try written down either way, refused ones
  * included, with where the phone said it was. A refused try also tells the
  * manager (asked for on 2026-11-24: "خليه يحفظ كل محاولة بصمة من التلفون
@@ -75,9 +75,10 @@ export async function clockInFromApp(employeeId: string, raw: RawPosition, sourc
     if (!(error instanceof Refusal)) throw error;
     const attempt = await keep("REFUSED", error.message);
     const who = await prisma.employee.findUnique({ where: { id: employeeId }, select: { name: true } });
+    const kind: ClockKind = (await arrivedToday(employeeId, now).catch(() => false)) ? "out" : "in";
     await notifyAdmin({
       type: "ATTENDANCE",
-      ...refusedClockAlert(who?.name ?? "Somebody", formatTimeIn(await getTimezone(), now) ?? "", error.message, seen, distance),
+      ...refusedClockAlert(who?.name ?? "Somebody", formatTimeIn(await getTimezone(), now) ?? "", error.message, seen, distance, kind),
       url: "/admin/attendance#app",
       dedupeKey: `APP_CLOCK_REFUSED:${attempt?.id ?? `${employeeId}:${now.toISOString()}`}`,
       employeeId,
@@ -108,7 +109,8 @@ export async function appClockAttemptsBetween(from: Date, to: Date) {
 }
 
 /**
- * Keeps one punch from the app, with its place.
+ * Keeps one punch from the app, with its place: the clock-in when today has
+ * no arrival yet, the clock-out once it has.
  *
  * Refused for anybody the manager has not turned it on for — the device is how
  * everybody else clocks in, and a button that worked for anyone would make the
@@ -123,25 +125,26 @@ export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Dat
   if (!person?.active || !person.appClockIn) {
     throw new Refusal("Clocking in from the app isn't on for you — use the fingerprint at the studio.");
   }
-  // The app clocks people in and nothing more: the clock-out is on the
-  // fingerprint at the studio — the owner, 2026-11-21: "the clock out from
-  // inside the company". A second press inside a minute is still the same
-  // punch (just below), so a double tap on the way in is not refused.
+  // A second press inside a minute is the same punch, so a double tap is
+  // never two reads.
   const last = await prisma.appPunch.findFirst({
     where: { employeeId },
     orderBy: { at: "desc" },
     select: { id: true, at: true },
   });
-  if (last && isDoubleTap(last.at, now)) return { id: last.id, at: last.at, repeated: true };
-  if (await arrivedToday(employeeId, now)) {
-    throw new Refusal("You're already clocked in today. Clock out on the fingerprint at the studio.");
-  }
+  if (last && isDoubleTap(last.at, now)) return { id: last.id, at: last.at, repeated: true, kind: null };
+  // Once today has an arrival (the fingerprint's or the app's) a press is the
+  // clock-out — 2026-12-06: "عشان يبصم خروج من التطبيق". From 2026-11-21 until
+  // then the app clocked in only and the clock-out was on the fingerprint at
+  // the studio. A punch is a read like the device's, so the day's last read is
+  // its departure and a later press moves it later, as a second scan would.
+  const kind: ClockKind = (await arrivedToday(employeeId, now)) ? "out" : "in";
 
   // And only from their place, for somebody the manager gave one
   // (APP_CLOCK_PLACES): "for wael clock in outside the office he should
-  // around this coordinates 31.977115, 35.866423".
+  // around this coordinates 31.977115, 35.866423" — the clock-out too.
   const place = readClockPlaces(await getSetting(APP_CLOCK_PLACES))[employeeId];
-  checkClockPlace(fix, place);
+  checkClockPlace(fix, place, kind);
 
   const row = await prisma.appPunch.create({
     data: { employeeId, at: now, latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy },
@@ -154,24 +157,28 @@ export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Dat
   const who = await prisma.employee.findUnique({ where: { id: employeeId }, select: { name: true } });
   await notifyAdmin({
     type: "ATTENDANCE",
-    ...clockedInAlert(who?.name ?? "Somebody", formatTimeIn(await getTimezone(), row.at) ?? "", fix, place ?? null),
+    ...clockedInAlert(who?.name ?? "Somebody", formatTimeIn(await getTimezone(), row.at) ?? "", fix, place ?? null, kind),
     url: "/admin/attendance",
     dedupeKey: `APP_CLOCK_IN:${row.id}`,
     employeeId,
   });
-  return { ...row, repeated: false };
+  return { ...row, repeated: false, kind };
 }
 
-/** Whether today already has an arrival for this person: a read from the fingerprint or an app punch. */
-async function arrivedToday(employeeId: string, now: Date) {
+/**
+ * Whether today already has an arrival for this person: a read from the
+ * fingerprint or an app punch. Today is the working day (DAY_TURNS_AT), so a
+ * press at 00:30 is last night's clock-out, as writeAppDay files it.
+ */
+export async function arrivedToday(employeeId: string, now: Date) {
   const timeZone = await getTimezone();
-  const dayKey = dayKeyIn(timeZone, now);
+  const dayKey = workDayKey(timeZone, now);
   const record = await prisma.attendanceRecord.findUnique({
     where: { employeeId_day: { employeeId, day: dayKeyToDate(dayKey) } },
     select: { arrivedAt: true },
   });
   if (record?.arrivedAt) return true;
-  const from = instantAt(dayKey, "00:00", timeZone);
+  const from = instantAt(dayKey, DAY_TURNS_AT, timeZone);
   if (!from) return false;
   return (await prisma.appPunch.count({ where: { employeeId, at: { gte: from } } })) > 0;
 }
@@ -184,8 +191,10 @@ export async function myAppClock(employeeId: string, dayKey: string, timeZone: s
   const person = await prisma.employee.findUnique({ where: { id: employeeId }, select: { appClockIn: true } });
   if (!person?.appClockIn) return null;
 
-  const from = instantAt(dayKey, "00:00", timeZone);
-  const to = instantAt(shiftDayKey(dayKey, 1), "00:00", timeZone);
+  // The working day, 05:00 to 05:00 (DAY_TURNS_AT): a clock-out after
+  // midnight is still listed under the day it closes.
+  const from = instantAt(dayKey, DAY_TURNS_AT, timeZone);
+  const to = instantAt(shiftDayKey(dayKey, 1), DAY_TURNS_AT, timeZone);
   if (!from || !to) return { punches: [] };
 
   const rows = await appPunchesBetween(from, to, employeeId);

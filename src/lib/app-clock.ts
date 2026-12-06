@@ -196,14 +196,17 @@ export function distanceMetres(a: { latitude: number; longitude: number }, b: { 
  * Refuses a punch made away from the person's place, in words. Within the
  * radius, plus as much of the position's uncertainty as is fair to allow.
  */
-export function checkClockPlace(fix: ClockFix, place: ClockPlace | null | undefined) {
+export type ClockKind = "in" | "out";
+
+export function checkClockPlace(fix: ClockFix, place: ClockPlace | null | undefined, kind: ClockKind = "in") {
   if (!place) return;
   const away = distanceMetres(fix, place);
   const allowed = place.radiusMetres + Math.min(Math.max(0, fix.accuracy), PLACE_ACCURACY_ALLOWANCE_METRES);
   if (away <= allowed) return;
   const said = away >= 1000 ? `${(away / 1000).toFixed(1)} km` : `${Math.round(away / 10) * 10} m`;
+  const verb = kind === "out" ? "clock out" : "clock in";
   throw new Refusal(
-    `You're ${said} from where you clock in from the app. Clock in there, or on the fingerprint at the studio.`
+    `You're ${said} from where you ${verb} from the app. ${kind === "out" ? "Clock out" : "Clock in"} there, or on the fingerprint at the studio.`
   );
 }
 
@@ -212,10 +215,10 @@ export function checkClockPlace(fix: ClockFix, place: ClockPlace | null | undefi
  * the exact coordinates with a map link, how sure the phone was, and how far
  * that is from their place when they have one.
  */
-export function clockedInAlert(name: string, time: string, fix: ClockFix, place: ClockPlace | null) {
+export function clockedInAlert(name: string, time: string, fix: ClockFix, place: ClockPlace | null, kind: ClockKind = "in") {
   const from = place ? ` — ${Math.round(distanceMetres(fix, place))} m from their place` : "";
   return {
-    title: `${name} clocked in from the app at ${time}`,
+    title: `${name} clocked ${kind} from the app at ${time}`,
     message: `At ${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)} (±${Math.round(fix.accuracy)} m)${from}. ${mapLink(fix)}`,
   };
 }
@@ -248,7 +251,8 @@ export function refusedClockAlert(
   time: string,
   reason: string,
   fix: { latitude: number | null; longitude: number | null; accuracy: number | null },
-  distance: number | null
+  distance: number | null,
+  kind: ClockKind = "in"
 ) {
   const where =
     fix.latitude !== null && fix.longitude !== null
@@ -257,7 +261,7 @@ export function refusedClockAlert(
         }. ${mapLink({ latitude: fix.latitude, longitude: fix.longitude })}`
       : "No location came with it.";
   return {
-    title: `${name} tried to clock in from the app at ${time} — refused`,
+    title: `${name} tried to clock ${kind} from the app at ${time} — refused`,
     message: `"${reason}" ${where}`,
   };
 }

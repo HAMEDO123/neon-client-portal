@@ -137,18 +137,34 @@ describe("where it is wired in", () => {
     assert.match(phone, /"me\/clock": guardedAction\(requireEmployee/);
   });
 
-  // The owner, 2026-11-21: Wael clocks in from the app, outside, and clocks
-  // out "from inside the company" — on the fingerprint.
-  it("clocks in only; the clock-out is on the fingerprint", () => {
+  // 2026-11-21 to 2026-12-06 the app clocked in only, and the clock-out was
+  // on the fingerprint. Then: "عشان يبصم خروج من التطبيق" — once today has an
+  // arrival, a press is the clock-out, from the same place, with the manager told.
+  it("clocks out too, once today has an arrival", () => {
     const store = read("src", "lib", "app-clock-store.ts");
-    assert.match(store, /if \(await arrivedToday\(employeeId, now\)\) \{\s*throw new Refusal\("You're already clocked in today\. Clock out on the fingerprint at the studio\."\)/);
+    assert.doesNotMatch(store, /You're already clocked in today/);
+    assert.match(store, /const kind: ClockKind = \(await arrivedToday\(employeeId, now\)\) \? "out" : "in";/);
+    assert.match(store, /checkClockPlace\(fix, place, kind\);/);
+    // Today is the working day, so a press at 00:30 closes last night.
+    assert.match(store, /const dayKey = workDayKey\(timeZone, now\);/);
     const phone = read("src", "lib", "mobile", "registry", "me.ts");
     assert.match(phone, /clockedIn: punches\.length > 0 \|\| record\?\.arrivedAt != null/);
+    assert.match(phone, /clockedOut: record\?\.departedAt != null/);
     const card = read("ios", "Sources", "Features", "Me", "AppClockCard.swift");
-    assert.match(card, /if clock\.clockedIn \?\? !clock\.punches\.isEmpty \{\s*Text\(L\("Clock out on the fingerprint at the studio\."\)\)/);
+    assert.doesNotMatch(card, /Clock out on the fingerprint at the studio/);
+    assert.match(card, /if isIn \{\s*NeonButton\(buttonTitle\(clock\)[\s\S]*?confirmingOut = true/);
+    assert.match(card, /\.confirmationDialog\(L\("Clock out now\?"\)/);
     const web = read("src", "components", "employee", "clock-card.tsx");
-    assert.doesNotMatch(web, /Clock out here/);
-    assert.match(web, /Clock out on the fingerprint at the studio\./);
+    assert.match(web, /<AppClockButton label=\{done \? "Clock out again" : "Clock out here"\} \/>/);
+    assert.doesNotMatch(web, /Clock out on the fingerprint at the studio\./);
+  });
+
+  it("says clock out, not clock in, when it is one", () => {
+    const at = (latitude: number, longitude: number, accuracy = 20) => ({ latitude, longitude, accuracy });
+    const place = { latitude: 31.977115, longitude: 35.866423, radiusMetres: 300 };
+    assert.throws(() => checkClockPlace(at(31.9515, 35.9239), place, "out"), /km from where you clock out from the app\. Clock out there/);
+    assert.equal(clockedInAlert("Wael", "7:02 PM", at(31.97802, 35.866423, 12), place, "out").title, "Wael clocked out from the app at 7:02 PM");
+    assert.match(refusedClockAlert("Wael", "7:02 PM", "x", { latitude: null, longitude: null, accuracy: null }, null, "out").title, /tried to clock out/);
   });
 
   // 2026-12-06, "ليش البصمة عند وائل مش طالعة": the card read get/me/clock
@@ -225,7 +241,7 @@ describe("a place to clock in from", () => {
 
   it("is checked on the clock-in", () => {
     const store = read("src", "lib", "app-clock-store.ts");
-    assert.match(store, /const place = readClockPlaces\(await getSetting\(APP_CLOCK_PLACES\)\)\[employeeId\];\s*checkClockPlace\(fix, place\);/);
+    assert.match(store, /const place = readClockPlaces\(await getSetting\(APP_CLOCK_PLACES\)\)\[employeeId\];\s*checkClockPlace\(fix, place, kind\);/);
   });
 });
 
