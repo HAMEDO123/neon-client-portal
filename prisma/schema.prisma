@@ -557,6 +557,14 @@ model Employee {
    */
   openHours        Boolean   @default(false)
   /**
+   * Their day is eight hours from the clock-in when they clock in before the
+   * studio's start, rather than ending at the studio's end regardless. The
+   * owner, 2026-12-07, for Wael, who starts early on sites: "خليه لوائل بس، 8
+   * ساعات من وقت ما يبصم". Lateness is unchanged. Read through `personHours`
+   * (lib/work-hours.ts); applied from that day (`DAY_FROM_ARRIVAL_FROM`).
+   */
+  dayFromArrival   Boolean   @default(false)
+  /**
    * May use the walkie-talkie outside its hours.
    *
    * It runs all day now rather than closing at 7 PM, but the night is not the

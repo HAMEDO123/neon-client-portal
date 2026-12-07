@@ -185,7 +185,7 @@ export async function getAttendanceSheet(period: string): Promise<AttendanceShee
   const employees = await prisma.employee.findMany({
     where: { accessRole: "EMPLOYEE" },
     orderBy: [{ active: "desc" }, { order: "asc" }],
-    select: { id: true, name: true, role: true, salaryAmount: true, payBasis: true, openHours: true },
+    select: { id: true, name: true, role: true, salaryAmount: true, payBasis: true, openHours: true, dayFromArrival: true },
   });
 
   const records = await prisma.attendanceRecord.findMany({
@@ -219,6 +219,7 @@ export async function getAttendanceSheet(period: string): Promise<AttendanceShee
       name: employee.name,
       role: employee.role,
       openHours: employee.openHours,
+      dayFromArrival: employee.dayFromArrival,
       // What an hour of this person's time costs, so a day's shortfall can be
       // priced on its own line rather than only in the month's total.
       hourlyRate: hourlyRate(employee.salaryAmount ?? 0, employee.payBasis),

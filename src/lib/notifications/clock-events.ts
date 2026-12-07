@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { personHours } from "@/lib/work-hours";
 import { notifyAdmin } from "@/lib/admin-notifications";
 import { syncAttendanceIfStale } from "@/lib/attendance-sync";
 import {
@@ -43,7 +44,7 @@ export async function runClockReminders(now = new Date()) {
     // everybody, the one person never reminded to scan out was also the one
     // who had forgotten four times.
     where: { active: true, accessRole: "EMPLOYEE", deviceUserId: { not: null } },
-    select: { id: true, name: true, openHours: true, appClockIn: true },
+    select: { id: true, name: true, openHours: true, appClockIn: true, dayFromArrival: true },
   });
   // Whoever may clock in from the app is told they can (lib/app-clock.ts).
   const fromApp = new Set(people.filter((p) => p.appClockIn).map((p) => p.id));
@@ -53,8 +54,15 @@ export async function runClockReminders(now = new Date()) {
   const ids = people.map((p) => p.id);
 
   /** When somebody is owed until, from what is on their row. */
-  const endsFor = (arrivedAt: Date | null, breaks: unknown) =>
-    endForPerson(hours, dayKey, timeZone, arrivedAt, awayMinutesOf(storedBreaks(breaks)));
+  const fromArrival = new Set(people.filter((p) => p.dayFromArrival).map((p) => p.id));
+  const endsFor = (employeeId: string, arrivedAt: Date | null, breaks: unknown) =>
+    endForPerson(
+      personHours(hours, { dayFromArrival: fromArrival.has(employeeId) }),
+      dayKey,
+      timeZone,
+      arrivedAt,
+      awayMinutesOf(storedBreaks(breaks))
+    );
 
   // Read before deciding whether to look at all. The out side belongs to each
   // person now: somebody who started at 2 PM is owed until 10, and a gate on
@@ -62,9 +70,9 @@ export async function runClockReminders(now = new Date()) {
   // each, so it costs nothing to ask first.
   const sofar = await prisma.attendanceRecord.findMany({
     where: { day, employeeId: { in: ids } },
-    select: { arrivedAt: true, breaks: true },
+    select: { employeeId: true, arrivedAt: true, breaks: true },
   });
-  const ends = sofar.map((row) => endsFor(row.arrivedAt, row.breaks));
+  const ends = sofar.map((row) => endsFor(row.employeeId, row.arrivedAt, row.breaks));
 
   if (!anyWindowOpen(windows, now, ends)) return { skipped: "outside the clock windows" };
 
@@ -98,7 +106,7 @@ export async function runClockReminders(now = new Date()) {
         id: p.id,
         arrivedAt: row?.arrivedAt ?? null,
         departedAt: row?.departedAt ?? null,
-        endsAt: endsFor(row?.arrivedAt ?? null, row?.breaks),
+        endsAt: endsFor(p.id, row?.arrivedAt ?? null, row?.breaks),
         openHours: p.openHours,
       };
     }),
@@ -116,7 +124,7 @@ export async function runClockReminders(now = new Date()) {
     // Their own end: telling somebody who finishes at 10 that "the day ends at
     // 7:00 PM" contradicts the message they were sent when they arrived.
     const mine = byPerson.get(item.employeeId);
-    const myEnd = endsFor(mine?.arrivedAt ?? null, mine?.breaks) ?? windows.end;
+    const myEnd = endsFor(item.employeeId, mine?.arrivedAt ?? null, mine?.breaks) ?? windows.end;
     const myEndText = formatTimeIn(timeZone, myEnd) ?? endText;
     const existing = sentRows.find((r) => r.employeeId === item.employeeId && r.kind === item.kind);
 

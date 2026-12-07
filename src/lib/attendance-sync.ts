@@ -300,7 +300,7 @@ export function describeSync(report: SyncReport): string {
 async function tellWhenTheirDayEnds(outcome: SyncOutcome, hours: WorkHours) {
   for (const end of outcome.dayEnds) {
     const usual = minutesOf(hoursOn(hours, end.dayKey).end);
-    if (usual == null || end.endsAtMinutes <= usual) continue;
+    if (usual == null || end.endsAtMinutes === usual) continue;
 
     const ends = clockLabel(end.endsAtMinutes);
     // Said in as many words, because "ends at 12:03 AM" on its own reads as a

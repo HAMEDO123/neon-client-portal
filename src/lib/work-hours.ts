@@ -31,6 +31,12 @@ export type WorkHours = {
    */
   graceMinutes: number;
   /**
+   * This person's day is the day's length from their clock-in when that comes
+   * before the start (`Employee.dayFromArrival`). Never saved with the studio's
+   * hours: set per person by `personHours`, and read by `endOfDayMinutes`.
+   */
+  fromArrival?: boolean;
+  /**
    * A day of the week that ends at a different time — Saturday at 18:00 here —
    * as weekday → "HH:MM". Empty for a studio whose every day ends alike.
    *
@@ -63,6 +69,11 @@ export const DEFAULT_WORK_HOURS: WorkHours = {
  * weekday's own end where it has one. Every caller with a day in hand goes
  * through this before reading `end`.
  */
+/** The studio's hours as they apply to one person — see `WorkHours.fromArrival`. */
+export function personHours(hours: WorkHours, person: { dayFromArrival?: boolean | null } | null | undefined): WorkHours {
+  return person?.dayFromArrival ? { ...hours, fromArrival: true } : hours;
+}
+
 export function hoursOn(hours: WorkHours, dayKey: string): WorkHours {
   const end = hours.endByDay?.[weekdayOf(dayKey)];
   return end ? { ...hours, end } : hours;

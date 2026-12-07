@@ -23,6 +23,7 @@ import {
 import { currentDeviceAddress } from "@/lib/attendance-locate";
 import { notifyAdmin } from "@/lib/admin-notifications";
 import { getTimezone, getWorkHours } from "@/lib/settings";
+import { personHours } from "@/lib/work-hours";
 import { dayKeyToDate, todayKey, wallClockIn } from "@/lib/time";
 import { appendLine, REPORT_LIMIT } from "@/lib/daily-report";
 import type { PayBasis, SupplyRequestStatus } from "@/generated/prisma/enums";
@@ -425,7 +426,7 @@ export async function editAttendanceDay(formData: FormData): Promise<Answer> {
     const breaks = away.breaks;
     const awayHours = awayHoursOf(breaks);
 
-    const person = await prisma.employee.findUnique({ where: { id: employeeId }, select: { id: true } });
+    const person = await prisma.employee.findUnique({ where: { id: employeeId }, select: { id: true, dayFromArrival: true } });
     if (!person) throw new Refusal("That person could not be found.");
 
     const note = String(formData.get("note") ?? "").trim().slice(0, 200) || null;
@@ -439,7 +440,7 @@ export async function editAttendanceDay(formData: FormData): Promise<Answer> {
     const hours = await getWorkHours();
     const timeZone = await getTimezone();
     const shortHours = chargedHours({
-      hours,
+      hours: personHours(hours, person),
       timeZone,
       dayKey: day,
       arrivedAt: existing?.arrivedAt ?? null,

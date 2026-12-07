@@ -1,5 +1,5 @@
 import { formatTimeIn, wallClockIn } from "@/lib/time";
-import { hoursOn, isWorkingDay, weekdayOf, type WorkHours } from "@/lib/work-hours";
+import { hoursOn, isWorkingDay, personHours, weekdayOf, type WorkHours } from "@/lib/work-hours";
 import {
   chargedHours,
   clockLabel,
@@ -51,6 +51,8 @@ export type SheetPerson = {
   role: string | null;
   /** Paid for the hours worked rather than for the day (`Employee.openHours`). */
   openHours: boolean;
+  /** Their day runs from their clock-in when early (`Employee.dayFromArrival`). */
+  dayFromArrival?: boolean;
   /** Money per hour, for what a day's shortfall costs. Zero when no salary is set. */
   hourlyRate: number;
 };
@@ -221,7 +223,7 @@ function describeDay(input: {
   }
 
   const arrival = wallClockIn(timeZone, record.arrivedAt);
-  const owedMinutes = endOfDayMinutes(hours, dayKey, arrival, awayMinutesOf(steps));
+  const owedMinutes = endOfDayMinutes(personHours(hours, person), dayKey, arrival, awayMinutesOf(steps));
 
   // Everybody has an end to be gone by, open hours included, since the studio
   // put them all on one rule on 2026-11-04. This used to print nothing for an
@@ -267,7 +269,7 @@ function describeDay(input: {
   // printing a figure today's rule would not produce. The money on the payslip
   // is still the figure on the row; nothing already settled moves.
   const recomputed = chargedHours({
-    hours,
+    hours: personHours(hours, person),
     timeZone,
     dayKey,
     arrivedAt: record.arrivedAt,

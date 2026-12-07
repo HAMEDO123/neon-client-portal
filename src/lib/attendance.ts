@@ -227,6 +227,9 @@ export function lateStaysLate(dayKey: string) {
  * minutes' grace is not late, so that day still ends at 19:00. Arriving early
  * does not move it either — there is no credit for turning up at ten.
  */
+/** The first day `WorkHours.fromArrival` counts; days before it keep the studio's end. */
+export const DAY_FROM_ARRIVAL_FROM = "2026-12-07";
+
 export function endOfDayMinutes(
   hours: WorkHours,
   dayKey: string,
@@ -250,6 +253,15 @@ export function endOfDayMinutes(
   // And the step-out the same way, since it is charged in whole hours too
   // (awayHoursOf): out for ten minutes costs an hour, so it gives back an hour.
   const away = Math.ceil(Math.max(0, awayMinutes) / 60) * 60;
+
+  // Somebody whose day runs from their clock-in (`Employee.dayFromArrival`)
+  // and who came before the start owes that day's length from when they came,
+  // not until the studio's end: 9:41 on an 11:00–19:00 day ends at 5:41.
+  const start = minutesOf(today.start);
+  const arrived = minutesOf(arrival);
+  if (today.fromArrival && dayKey >= DAY_FROM_ARRIVAL_FROM && start != null && arrived != null && arrived < start) {
+    return arrived + (end - start) + away;
+  }
 
   return end + late + away;
 }

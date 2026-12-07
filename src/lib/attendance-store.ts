@@ -10,7 +10,7 @@ import {
 import { awayMinutesOf, storedBreaks } from "@/lib/attendance-breaks";
 import { appPunchKey } from "@/lib/app-clock";
 import { dayKeyToDate } from "@/lib/time";
-import type { WorkHours } from "@/lib/work-hours";
+import { personHours, type WorkHours } from "@/lib/work-hours";
 
 /**
  * The working day a sync writes against.
@@ -38,7 +38,7 @@ export async function mappedByDeviceUser() {
     // it like anybody else. Their row exists for exactly this and is kept out
     // of the team's working surfaces instead.
     where: { deviceUserId: { not: null } },
-    select: { id: true, name: true, active: true, deviceUserId: true, openHours: true },
+    select: { id: true, name: true, active: true, deviceUserId: true, openHours: true, dayFromArrival: true },
   });
 
   return new Map(rows.map((row) => [row.deviceUserId as string, row]));
@@ -54,7 +54,7 @@ async function mappedForSync() {
   const people = await mappedByDeviceUser();
   const appOnly = await prisma.employee.findMany({
     where: { appClockIn: true, deviceUserId: null },
-    select: { id: true, name: true, active: true, deviceUserId: true, openHours: true },
+    select: { id: true, name: true, active: true, deviceUserId: true, openHours: true, dayFromArrival: true },
   });
   for (const row of appOnly) people.set(appPunchKey(row.id), row);
   return people;
@@ -154,6 +154,7 @@ export async function applyAttendance(days: DayAttendance[], context?: WorkConte
       if (!context) return {};
       const { shortHours, endsAtMinutes } = dayCharge({
         ...context,
+        hours: personHours(context.hours, person),
         dayKey: day.dayKey,
         arrivedAt,
         departedAt,

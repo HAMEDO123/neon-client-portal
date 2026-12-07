@@ -3,7 +3,7 @@ import { awayMinutesOf, storedBreaks, type Break } from "@/lib/attendance-breaks
 import { countedHours, lateHours as chargedLateHours } from "@/lib/attendance";
 import { endForPerson } from "@/lib/clock-reminders";
 import { dayKeyToDate, instantAt, wallClockIn } from "@/lib/time";
-import { hoursOn, isWorkingDay, minutesOf, type WorkHours } from "@/lib/work-hours";
+import { hoursOn, isWorkingDay, minutesOf, personHours, type WorkHours } from "@/lib/work-hours";
 
 // What one person's own day looks like today, for their home screen.
 //
@@ -87,7 +87,7 @@ export async function myClockDay(
   // One after the other, as everything else on this page reads.
   const person = await prisma.employee.findUnique({
     where: { id: employeeId },
-    select: { openHours: true },
+    select: { openHours: true, dayFromArrival: true },
   });
   const openHours = person?.openHours === true;
 
@@ -103,7 +103,7 @@ export async function myClockDay(
   // put them all on one rule on 2026-11-04. This showed none for an hourly day
   // while such a day was charged nothing; hiding it now would leave the one
   // person whose day is charged against it unable to see what it is.
-  const endsAt = endForPerson(hours, dayKey, timeZone, row.arrivedAt, awayMinutes);
+  const endsAt = endForPerson(personHours(hours, person), dayKey, timeZone, row.arrivedAt, awayMinutes);
 
   const workedHours =
     row.departedAt && row.arrivedAt

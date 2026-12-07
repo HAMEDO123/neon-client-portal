@@ -422,6 +422,23 @@ describe("a day that is always eight hours", () => {
     assert.equal(endOfDayMinutes(studio, MON, "14:00"), 22 * 60);
   });
 
+  // The owner, 2026-12-07, for Wael: "8 ساعات من وقت ما يبصم".
+  it("ends a day's length after an early clock-in for somebody whose day runs from it", () => {
+    const wael = { ...studio, fromArrival: true };
+    const DAY = "2026-12-07";
+    assert.equal(endOfDayMinutes(wael, DAY, "09:41"), 17 * 60 + 41, "9:41 ends at 5:41");
+    assert.equal(endOfDayMinutes(wael, DAY, "11:00"), 19 * 60, "on time is the studio's end");
+    assert.equal(endOfDayMinutes(wael, DAY, "11:06"), 20 * 60, "lateness is unchanged");
+    assert.equal(endOfDayMinutes(wael, DAY, "09:41", 20), 18 * 60 + 41, "a step-out still adds its hour");
+    assert.equal(endOfDayMinutes(studio, DAY, "09:41"), 19 * 60, "everybody else still ends at 7");
+    assert.equal(endOfDayMinutes(wael, "2026-12-06", "09:41"), 19 * 60, "days before it was asked for keep 7");
+    assert.equal(
+      dayCharge({ hours: wael, timeZone: "UTC", dayKey: DAY, arrivedAt: new Date("2026-12-07T09:41:00Z"), departedAt: new Date("2026-12-07T17:41:00Z") }).shortHours,
+      0,
+      "eight hours from 9:41 costs nothing"
+    );
+  });
+
   // The owner, 2026-11-21: on Saturday the late hour is just deducted; the
   // day still ends at 6 PM. Earlier Saturdays keep the old rule.
   it("does not let a Saturday's lateness be made up, from 2026-11-21", () => {
