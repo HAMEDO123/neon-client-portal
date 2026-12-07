@@ -8,6 +8,8 @@ import { EMPLOYEE_COLORS } from "@/lib/task-board";
 import { DEFAULT_SALES_TARGET } from "@/lib/sales";
 import { dispatchNotification } from "@/lib/notifications/engine";
 import { saveEmployeePhoto } from "@/lib/employee-photo";
+import { getSetting, setSetting } from "@/lib/settings";
+import { APP_CLOCK_HOURS, APP_CLOCK_PLACES, DEFAULT_PLACE_RADIUS_METRES, readClockHours, readClockPlaces, readHourMinute, readPlaceText } from "@/lib/app-clock";
 
 // Admin-only management of employee accounts. Each action re-checks the admin
 // session: these are public POST endpoints, and the layout's redirect is a
@@ -234,4 +236,48 @@ export async function setEmployeePhoto(id: string, formData: FormData) {
   await prisma.employee.update({ where: { id }, data: { photoUrl } });
   refresh();
   refreshFace();
+}
+
+/**
+ * What somebody may do with the app's clock-in button, set by the manager on
+ * their page (2026-12-07: "المسموحات انا بحددهم ك ادمن على البرنامج"): whether
+ * they have the button at all, from where (an empty place = anywhere), between
+ * which hours they may clock in (empty = any hour), and whether an early
+ * clock-in moves the end of their day earlier.
+ */
+export async function setAppClockRules(employeeId: string, formData: FormData) {
+  await requireAdmin();
+  const appClockIn = formData.get("appClockIn") !== null;
+  const dayFromArrival = formData.get("dayFromArrival") !== null;
+
+  const placeText = String(formData.get("place") ?? "").trim();
+  const place = placeText ? readPlaceText(placeText) : null;
+  if (placeText && !place) {
+    throw new Error("Couldn't read that place. Paste coordinates like 31.977, 35.866 or a full Google Maps link.");
+  }
+  const radiusText = String(formData.get("radiusMetres") ?? "").trim();
+  const radius = radiusText === "" ? DEFAULT_PLACE_RADIUS_METRES : Math.round(Number(radiusText));
+  if (!Number.isFinite(radius) || radius < 20) throw new Error("The distance must be 20 metres or more.");
+
+  const fromText = String(formData.get("from") ?? "").trim();
+  const untilText = String(formData.get("until") ?? "").trim();
+  const from = fromText ? readHourMinute(fromText) : null;
+  const until = untilText ? readHourMinute(untilText) : null;
+  if ((fromText && !from) || (untilText && !until)) throw new Error("Write the hours like 08:00.");
+  if (from && until && from >= until) throw new Error("The first hour must come before the last.");
+
+  await prisma.employee.update({ where: { id: employeeId }, data: { appClockIn, dayFromArrival } });
+
+  const places: Record<string, unknown> = readClockPlaces(await getSetting(APP_CLOCK_PLACES));
+  if (place) places[employeeId] = { ...place, radiusMetres: radius };
+  else delete places[employeeId];
+  await setSetting(APP_CLOCK_PLACES, JSON.stringify(places));
+
+  const hours: Record<string, unknown> = readClockHours(await getSetting(APP_CLOCK_HOURS));
+  if (from || until) hours[employeeId] = { from, until };
+  else delete hours[employeeId];
+  await setSetting(APP_CLOCK_HOURS, JSON.stringify(hours));
+
+  revalidatePath(`/admin/employees/${employeeId}`);
+  revalidatePath("/employee", "layout");
 }

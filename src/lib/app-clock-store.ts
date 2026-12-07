@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/db";
 import { notifyAdmin } from "@/lib/admin-notifications";
-import { APP_CLOCK_PLACES, asPunches, checkClockPlace, clockedInAlert, distanceMetres, isDoubleTap, mapLink, rawFix, readClockFix, readClockPlaces, refusedClockAlert, type ClockFix, type ClockKind } from "@/lib/app-clock";
+import { APP_CLOCK_HOURS, APP_CLOCK_PLACES, asPunches, checkClockHours, checkClockPlace, clockedInAlert, distanceMetres, isDoubleTap, mapLink, rawFix, readClockFix, readClockHours, readClockPlaces, refusedClockAlert, type ClockFix, type ClockKind } from "@/lib/app-clock";
 import { getSetting, getTimezone } from "@/lib/settings";
-import { dayKeyToDate, formatTimeIn, instantAt, shiftDayKey } from "@/lib/time";
+import { dayKeyToDate, formatTimeIn, instantAt, shiftDayKey, wallClockIn } from "@/lib/time";
 import { DAY_TURNS_AT, workDayKey, type Punch } from "@/lib/attendance";
 import { Refusal } from "@/lib/refusal";
 
@@ -145,6 +145,11 @@ export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Dat
   // around this coordinates 31.977115, 35.866423" — the clock-out too.
   const place = readClockPlaces(await getSetting(APP_CLOCK_PLACES))[employeeId];
   checkClockPlace(fix, place, kind);
+
+  // And only inside their hours, when the manager set some on their page
+  // (APP_CLOCK_HOURS) — the clock-in only; nobody is kept from going home.
+  const hours = readClockHours(await getSetting(APP_CLOCK_HOURS))[employeeId];
+  checkClockHours(wallClockIn(await getTimezone(), now), hours, kind);
 
   const row = await prisma.appPunch.create({
     data: { employeeId, at: now, latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy },

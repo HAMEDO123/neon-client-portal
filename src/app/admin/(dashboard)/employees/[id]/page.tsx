@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, KeyRound, Power, Smartphone } from "lucide-react";
+import { ArrowLeft, KeyRound, MapPin, Power, Smartphone } from "lucide-react";
 import { prisma } from "@/lib/db";
 import {
   resetEmployeePassword,
   revokeEmployeeAccount,
   setEmployeeActive,
+  setAppClockRules,
   setEmployeePhoto,
   updateEmployeeAccount,
 } from "@/lib/actions/admin-employee-actions";
@@ -15,7 +16,8 @@ import { SaveButton, DeleteButton } from "@/components/admin/form-buttons";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/buttons";
 import { formatDate } from "@/lib/format";
-import { getTimezone, getWorkHours } from "@/lib/settings";
+import { getSetting, getTimezone, getWorkHours } from "@/lib/settings";
+import { APP_CLOCK_HOURS, APP_CLOCK_PLACES, DEFAULT_PLACE_RADIUS_METRES, readClockHours, readClockPlaces } from "@/lib/app-clock";
 import { EmployeeWarnings } from "@/components/admin/employee-warnings";
 import { EmployeeSales } from "@/components/admin/employee-sales";
 import { monthSalesFor } from "@/lib/sales-queries";
@@ -69,6 +71,10 @@ export default async function AdminEmployeeDetailPage({ params }: { params: Prom
   // What the work itself has looked like lately, measured from what came out of
   // it rather than from how present somebody was.
   const performance = await performanceFor(employee.id, sinceDays());
+
+  // What the app's clock-in button allows them, as set in the card below.
+  const clockPlace = readClockPlaces(await getSetting(APP_CLOCK_PLACES))[employee.id] ?? null;
+  const clockHours = readClockHours(await getSetting(APP_CLOCK_HOURS))[employee.id] ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -224,6 +230,72 @@ export default async function AdminEmployeeDetailPage({ params }: { params: Prom
 
         <div className="flex items-end">
           <SaveButton label="Save details" />
+        </div>
+      </form>
+
+      {/* What the app's clock-in button allows them — the manager's to set
+          (2026-12-07: "المسموحات انا بحددهم ك ادمن على البرنامج"). Every punch
+          keeps where it was made either way, on /admin/attendance. */}
+      <form
+        action={setAppClockRules.bind(null, employee.id)}
+        className="glass grid grid-cols-1 gap-3 rounded-2xl p-6 sm:grid-cols-2"
+      >
+        <div className="sm:col-span-2">
+          <h2 className="inline-flex items-center gap-2 text-sm font-medium text-ink">
+            <MapPin size={15} strokeWidth={2} />
+            Clocking in from the app
+          </h2>
+          <p className="mt-1 text-xs text-ink/45">
+            Every punch from the app is saved with where it was made, and you are told with a map link. Leave a box
+            empty for no limit.
+          </p>
+        </div>
+        <Checkbox
+          className="sm:col-span-2"
+          label="Can clock in and out from the app"
+          name="appClockIn"
+          defaultChecked={employee.appClockIn}
+          description="Adds a clock-in button to their home page and the phone app. Off: the fingerprint at the studio only."
+        />
+        <TextInput
+          className="sm:col-span-2"
+          label="Only from this place (coordinates or a Google Maps link)"
+          name="place"
+          placeholder="Empty = from anywhere"
+          defaultValue={clockPlace ? `${clockPlace.latitude}, ${clockPlace.longitude}` : ""}
+          required={false}
+        />
+        <TextInput
+          label="Within (metres)"
+          name="radiusMetres"
+          type="number"
+          defaultValue={clockPlace?.radiusMetres ?? DEFAULT_PLACE_RADIUS_METRES}
+          required={false}
+        />
+        <div />
+        <TextInput
+          label="Clock-in opens at"
+          name="from"
+          type="time"
+          defaultValue={clockHours?.from ?? ""}
+          required={false}
+        />
+        <TextInput
+          label="Clock-in closes at"
+          name="until"
+          type="time"
+          defaultValue={clockHours?.until ?? ""}
+          required={false}
+        />
+        <Checkbox
+          className="sm:col-span-2"
+          label="An early clock-in ends their day early"
+          name="dayFromArrival"
+          defaultChecked={employee.dayFromArrival}
+          description="Clocking in before the studio opens, their day ends a full day's length after their clock-in — in at 9:00, done at 17:00. Late arrivals are counted as usual."
+        />
+        <div className="flex items-end">
+          <SaveButton label="Save clock-in rules" />
         </div>
       </form>
 

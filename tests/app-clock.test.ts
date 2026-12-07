@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  checkClockHours,
+  readClockHours,
+  readHourMinute,
+  readPlaceText,
   appPunchKey,
   asPunches,
   DOUBLE_TAP_SECONDS,
@@ -267,5 +271,37 @@ describe("every try from the app is kept (2026-11-24)", () => {
     assert.match(src("src", "lib", "mobile", "registry", "me.ts"), /clockInFromApp\(me\.id, \{[^}]+\}, "app", now\)/);
     assert.match(src("src", "lib", "actions", "app-clock-actions.ts"), /clockInFromApp\(employee\.id, position, "web", now\)/);
     assert.doesNotMatch(src("src", "lib", "mobile", "registry", "me.ts"), /recordAppPunch\(/);
+  });
+});
+
+describe("the clock-in rules the manager sets", () => {
+  it("reads hours, padding a single-digit hour and dropping nonsense", () => {
+    assert.equal(readHourMinute("8:30"), "08:30");
+    assert.equal(readHourMinute("08:30"), "08:30");
+    assert.equal(readHourMinute("25:00"), null);
+    assert.equal(readHourMinute("soon"), null);
+    assert.deepEqual(readClockHours('{"a":{"from":"07:00"},"b":{"from":"x"},"c":{"until":"12:00"}}'), {
+      a: { from: "07:00", until: null },
+      c: { from: null, until: "12:00" },
+    });
+    assert.deepEqual(readClockHours("not json"), {});
+  });
+
+  it("refuses a clock-in outside the hours, never a clock-out", () => {
+    const hours = { from: "07:00", until: "12:00" };
+    assert.throws(() => checkClockHours("06:59", hours, "in"), /opens at 07:00/);
+    assert.throws(() => checkClockHours("12:01", hours, "in"), /closed at 12:00/);
+    assert.doesNotThrow(() => checkClockHours("07:00", hours, "in"));
+    assert.doesNotThrow(() => checkClockHours("12:00", hours, "in"));
+    assert.doesNotThrow(() => checkClockHours("18:30", hours, "out"));
+    assert.doesNotThrow(() => checkClockHours("05:10", null, "in"));
+  });
+
+  it("reads a place from coordinates or a Google Maps link", () => {
+    assert.deepEqual(readPlaceText("31.977115, 35.866423"), { latitude: 31.977115, longitude: 35.866423 });
+    assert.deepEqual(readPlaceText("https://www.google.com/maps/@31.9771,35.8664,17z"), { latitude: 31.9771, longitude: 35.8664 });
+    assert.deepEqual(readPlaceText("https://maps.google.com/?q=31.96,35.82"), { latitude: 31.96, longitude: 35.82 });
+    assert.equal(readPlaceText("https://maps.app.goo.gl/abc"), null);
+    assert.equal(readPlaceText("95.1, 35.8"), null);
   });
 });

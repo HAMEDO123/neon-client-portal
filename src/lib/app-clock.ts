@@ -211,6 +211,73 @@ export function checkClockPlace(fix: ClockFix, place: ClockPlace | null | undefi
 }
 
 /**
+ * When somebody may clock in from the app — the manager sets it on their page
+ * (2026-12-07: "المسموحات انا بحددهم ك ادمن على البرنامج"). Kept in AppSetting
+ * `app_clock_hours` as JSON of employee id → { from, until }, each "HH:MM" in
+ * the studio's time and either one optional. Without an entry, any hour. Only
+ * the clock-in is held to it: a clock-out is never refused for the time.
+ */
+export const APP_CLOCK_HOURS = "app_clock_hours";
+
+export type ClockHours = { from: string | null; until: string | null };
+
+const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** "8:00" or "08:00" as "08:00"; anything else as null. */
+export function readHourMinute(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const typed = value.trim();
+  const padded = /^\d:\d\d$/.test(typed) ? `0${typed}` : typed;
+  return HH_MM.test(padded) ? padded : null;
+}
+
+/** The saved hours, each checked; an entry with neither end is left out. */
+export function readClockHours(raw: string | null | undefined): Record<string, ClockHours> {
+  if (!raw) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object") return {};
+  const hours: Record<string, ClockHours> = {};
+  for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const entry = value as Record<string, unknown>;
+    const from = readHourMinute(entry.from);
+    const until = readHourMinute(entry.until);
+    if (from || until) hours[id] = { from, until };
+  }
+  return hours;
+}
+
+/** Refuses a clock-in outside the person's hours, in words. */
+export function checkClockHours(wallClock: string, hours: ClockHours | null | undefined, kind: ClockKind = "in") {
+  if (!hours || kind === "out") return;
+  if (hours.from && wallClock < hours.from) {
+    throw new Refusal(`Clocking in from the app opens at ${hours.from}.`);
+  }
+  if (hours.until && wallClock > hours.until) {
+    throw new Refusal(`Clocking in from the app closed at ${hours.until}. Use the fingerprint at the studio.`);
+  }
+}
+
+/**
+ * A place as the manager types it: "31.977, 35.866", or a Google Maps link
+ * with the coordinates in it (…/@31.977,35.866,17z or ?q=31.977,35.866).
+ * A short maps.app.goo.gl link carries none, so it reads as null.
+ */
+export function readPlaceText(text: string): { latitude: number; longitude: number } | null {
+  const match = text.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+  if (!match) return null;
+  const latitude = Number(match[1]);
+  const longitude = Number(match[2]);
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+}
+
+/**
  * What the manager is told when somebody clocks in from the app: who, when,
  * the exact coordinates with a map link, how sure the phone was, and how far
  * that is from their place when they have one.
