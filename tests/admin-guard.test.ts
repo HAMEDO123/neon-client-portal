@@ -64,6 +64,8 @@ const EXPECTED: Record<string, { admin: number; staff: number }> = {
   "analytics-actions.ts": { admin: 1, staff: 0 },
   "admin-alert-actions.ts": { admin: 1, staff: 0 },
   "push-test-actions.ts": { admin: 1, staff: 0 },
+  // The client style brief: the manager makes and runs them, the client answers through the link.
+  "brief-actions.ts": { admin: 3, staff: 0 },
 };
 
 /**
@@ -157,6 +159,16 @@ const MAY_USE_STAFF = new Set(Object.keys(EXPECTED));
 const DELIBERATELY_OPEN: Record<string, string> = {
   respondToApproval: "the client responds through their project link, not a session",
   createComment: "the client comments through their project link, not a session",
+  saveBriefAnswers: "the client answers their style brief through its link, not a session",
+  submitBrief: "the client finishes their style brief through its link, not a session",
+};
+
+/** Which file each deliberately open action lives in. */
+const OPEN_FILE: Record<string, string> = {
+  respondToApproval: "approval-actions.ts",
+  createComment: "comment-actions.ts",
+  saveBriefAnswers: "brief-actions.ts",
+  submitBrief: "brief-actions.ts",
 };
 
 function read(file: string): string {
@@ -221,13 +233,13 @@ describe("every action checks the session itself", () => {
     // The opposite failure: somebody "fixes" these and the client page dies
     // with Unauthorized on every comment and every approval.
     for (const [name, reason] of Object.entries(DELIBERATELY_OPEN)) {
-      const file = name === "respondToApproval" ? "approval-actions.ts" : "comment-actions.ts";
+      const file = OPEN_FILE[name];
       const action = exportedActions(read(file)).find((candidate) => candidate.name === name);
 
       assert.ok(action, `${name} has gone from ${file}`);
       assert.ok(!action.body.includes(ADMIN) && !action.body.includes(STAFF), `${name} must stay open: ${reason}`);
       // Open, but not unprotected: the token is what scopes it.
-      assert.ok(action.body.includes("token"), `${name} must still be scoped by the project token`);
+      assert.ok(action.body.includes("token"), `${name} must still be scoped by its link's token`);
     }
   });
 

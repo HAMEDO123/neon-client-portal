@@ -1,0 +1,98 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Copy, ExternalLink, Loader2, MessageCircle } from "lucide-react";
+import { createBrief, type BriefResult } from "@/lib/actions/brief-actions";
+import { SPACE_LABELS, SPACE_TYPES } from "@/lib/brief-bank";
+
+// The manager's side of the style brief: making one, and the link to send.
+
+export function NewBriefForm({ projects }: { projects: { id: string; name: string }[] }) {
+  const router = useRouter();
+  const [state, save, saving] = useActionState<BriefResult, FormData>(async (before, form) => {
+    const result = await createBrief(before, form);
+    if (result?.ok && result.id) router.push(`/admin/briefs/${result.id}`);
+    return result;
+  }, null);
+
+  return (
+    <form action={save} className="glass flex flex-col gap-4 rounded-2xl p-6">
+      <div>
+        <h3 className="text-base font-semibold text-ink">New brief</h3>
+        <p className="mt-0.5 text-sm text-ink/55">Who it is for and what kind of place — the questions follow the kind of place.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="font-medium text-ink">Client name</span>
+          <input name="clientName" required className="rounded-xl border border-ink/10 bg-white px-3 py-2 text-ink" />
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm">
+          <span className="font-medium text-ink">Phone (for WhatsApp)</span>
+          <input name="clientPhone" dir="ltr" placeholder="0791234567" className="rounded-xl border border-ink/10 bg-white px-3 py-2 text-ink" />
+        </label>
+      </div>
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1.5 font-medium text-ink">Kind of place</legend>
+        <div className="flex flex-wrap gap-2">
+          {SPACE_TYPES.map((type, i) => (
+            <label key={type} className="cursor-pointer">
+              <input type="radio" name="spaceType" value={type} defaultChecked={i === 0} className="peer sr-only" />
+              <span className="inline-block rounded-full border border-ink/15 px-4 py-2 font-medium text-ink/70 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-bg">
+                {SPACE_LABELS[type].en} · {SPACE_LABELS[type].ar}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <label className="flex flex-col gap-1.5 text-sm">
+        <span className="font-medium text-ink">Project (optional)</span>
+        <select name="projectId" defaultValue="" className="rounded-xl border border-ink/10 bg-white px-3 py-2 text-ink">
+          <option value="">— Not yet —</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex items-center gap-3">
+        <button disabled={saving} className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-bg disabled:opacity-60">
+          {saving && <Loader2 size={14} className="animate-spin" />}
+          Make the link
+        </button>
+        {state && !state.ok && <span className="text-sm text-pink">{state.message}</span>}
+      </div>
+    </form>
+  );
+}
+
+export function BriefLink({ url, whatsapp }: { url: string; whatsapp: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt("Copy the link:", url);
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <code dir="ltr" className="min-w-0 flex-1 truncate rounded-xl border border-ink/10 bg-white px-3 py-2 text-sm text-ink">
+        {url}
+      </code>
+      <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-bg">
+        {copied ? <Check size={14} /> : <Copy size={14} />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <a href={whatsapp} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink">
+        <MessageCircle size={14} /> WhatsApp
+      </a>
+      <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink">
+        <ExternalLink size={14} /> Open
+      </a>
+    </div>
+  );
+}

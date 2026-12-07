@@ -1,0 +1,119 @@
+import { QUESTIONS, SECTIONS, isSpaceType, optionImage, type BriefQuestion, type SpaceType } from "@/lib/brief-bank";
+
+// The rules of the client style brief, pure so they can be tested: which
+// questions a client sees, what an answer may hold, and the short reading of
+// the answers the studio gets at the top of the results.
+
+/** question id -> chosen option ids, or the words for a text question. */
+export type BriefAnswers = Record<string, string[] | string>;
+
+export const BRIEF_PATH = "/brief";
+const MAX_TEXT = 2000;
+
+/** The questions for a kind of place, in order, with the ones whose condition the answers do not meet left out. */
+export function questionsFor(type: SpaceType, answers: BriefAnswers = {}): BriefQuestion[] {
+  return QUESTIONS.filter((q) => q.for.includes(type)).filter((q) => {
+    if (!q.showIf) return true;
+    const held = answers[q.showIf.question];
+    return Array.isArray(held) && held.some((id) => q.showIf!.any.includes(id));
+  });
+}
+
+/**
+ * What a browser sent, made into answers the bank allows: unknown questions and
+ * options dropped, the most a question takes respected, words trimmed. The
+ * browser is not trusted to have done any of it.
+ */
+export function cleanAnswers(type: SpaceType, raw: unknown): BriefAnswers {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const input = raw as Record<string, unknown>;
+  const out: BriefAnswers = {};
+  for (const q of QUESTIONS) {
+    if (!q.for.includes(type) || !(q.id in input)) continue;
+    const value = input[q.id];
+    if (q.kind === "text") {
+      if (typeof value === "string" && value.trim()) out[q.id] = value.trim().slice(0, MAX_TEXT);
+      continue;
+    }
+    if (!Array.isArray(value)) continue;
+    const allowed = new Set(q.options.map((o) => o.id));
+    const picked = [...new Set(value.filter((v): v is string => typeof v === "string" && allowed.has(v)))];
+    const most = q.max ?? 1;
+    if (picked.length) out[q.id] = picked.slice(0, most);
+  }
+  return out;
+}
+
+export function isAnswered(q: BriefQuestion, answers: BriefAnswers) {
+  const value = answers[q.id];
+  return Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0;
+}
+
+/** How many of the questions this client sees have an answer. */
+export function progressOf(type: SpaceType, answers: BriefAnswers) {
+  const asked = questionsFor(type, answers);
+  const done = asked.filter((q) => isAnswered(q, answers)).length;
+  return { done, total: asked.length };
+}
+
+export type ChosenOption = { id: string; en: string; ar: string; image: string | null; swatch?: string[] };
+export type AnsweredQuestion = {
+  question: BriefQuestion;
+  chosen: ChosenOption[];
+  text: string | null;
+};
+
+/** Every question the client was shown, with what they chose — for the studio's results page. */
+export function readAnswers(type: SpaceType, answers: BriefAnswers): { section: (typeof SECTIONS)[number]; items: AnsweredQuestion[] }[] {
+  const asked = questionsFor(type, answers);
+  return SECTIONS.map((section) => ({
+    section,
+    items: asked
+      .filter((q) => q.section === section.id)
+      .map((question) => {
+        const value = answers[question.id];
+        const ids = Array.isArray(value) ? value : [];
+        return {
+          question,
+          chosen: question.options
+            .filter((o) => ids.includes(o.id))
+            .map((o) => ({ id: o.id, en: o.en, ar: o.ar, image: optionImage(question, o), swatch: o.swatch })),
+          text: typeof value === "string" ? value : null,
+        };
+      }),
+  })).filter((group) => group.items.length > 0);
+}
+
+/**
+ * The studio's one-glance reading: the styles, the four "this or that" leans,
+ * the palette and the main materials, in plain words. Only what was answered —
+ * nothing is filled in for a question left blank.
+ */
+export function directionOf(type: SpaceType, answers: BriefAnswers) {
+  const pick = (id: string) => {
+    const q = QUESTIONS.find((x) => x.id === id);
+    const value = answers[id];
+    if (!q || !Array.isArray(value)) return [] as string[];
+    return q.options.filter((o) => value.includes(o.id)).map((o) => o.en);
+  };
+  const styleQuestion = type === "apartment" || type === "villa" ? "style" : type === "restaurant" || type === "cafe" ? "foodstyle" : "workstyle";
+  const lines: { label: string; value: string }[] = [];
+  const add = (label: string, values: string[]) => {
+    if (values.length) lines.push({ label, value: values.join(", ") });
+  };
+  add("Style", pick(styleQuestion));
+  add("Leans", [...pick("warmcool"), ...pick("lightdark"), ...pick("calmrich"), ...pick("lines")]);
+  add("Colours", pick("palette"));
+  add("Wood", pick("wood"));
+  add("Floor", pick("floor"));
+  add("Walls", pick("walls"));
+  add("Metal", pick("metal"));
+  add("Lighting", [...pick("mood"), ...pick("fixtures")]);
+  add("Level", pick("budget"));
+  add("Timing", pick("timeline"));
+  return lines;
+}
+
+export function spaceTypeOf(value: string): SpaceType {
+  return isSpaceType(value) ? value : "apartment";
+}

@@ -20,6 +20,7 @@ import {
   Plus,
   Radar,
   GalleryHorizontalEnd,
+  Palette,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ export function AdminNav({ badges }: { badges?: AdminBadges }) {
   const isSettings = pathname.startsWith("/admin/settings");
   const isLeads = pathname.startsWith("/admin/leads");
   const isPortfolio = pathname.startsWith("/admin/portfolio");
+  const isBriefs = pathname.startsWith("/admin/briefs");
 
   return (
     <nav className="flex min-h-full flex-col gap-0.5 p-4">
@@ -100,6 +102,10 @@ export function AdminNav({ badges }: { badges?: AdminBadges }) {
       </Item>
       <Item href="/admin/portfolio" active={isPortfolio} icon={<GalleryHorizontalEnd size={16} strokeWidth={1.75} />}>
         Portfolio
+      </Item>
+      {/* The client style brief, sent before design starts (lib/brief.ts). */}
+      <Item href="/admin/briefs" active={isBriefs} icon={<Palette size={16} strokeWidth={1.75} />}>
+        Style briefs
       </Item>
       <Item href="/admin/site-visits" active={isVisits} icon={<MapPinned size={16} strokeWidth={1.75} />}>
         Site visits

@@ -86,6 +86,8 @@ enum AdminNotificationType {
   // Who was charged 1 JOD today because no location from their phone reached
   // NEON during working hours (lib/location-fine.ts) — once an evening.
   LOCATION
+  // A client finished their style brief (lib/brief.ts).
+  BRIEF
 }
 
 enum TaskPriority {
@@ -282,6 +284,7 @@ model Project {
   chatMessages ChatMessage[]
   sectionTeam  ProjectSectionAssignment[]
   siteVisits   SiteVisit[]
+  briefs       StyleBrief[]
 
   @@index([soldById, soldOn])
   @@index([portfolioShown, portfolioOrder])
@@ -2456,4 +2459,32 @@ model ClientCallDropped {
   createdAt DateTime @default(now())
 
   @@unique([deskChatId, confirm])
+}
+
+// The client's style brief (lib/brief.ts, lib/brief-bank.ts), asked for on
+// 2026-12-07: a link sent before design starts, where the client picks
+// pictures and options so the studio knows which way they lean. The link is
+// the key, like a project's; it works before there is any project, and can be
+// tied to one later.
+model StyleBrief {
+  id          String  @id @default(cuid())
+  token       String  @unique
+  clientName  String
+  clientPhone String?
+  /// One of SPACE_TYPES in lib/brief-bank.ts — which questions are asked.
+  spaceType   String
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  /// question id -> option ids (or text for a text question), saved as they go.
+  answers     Json     @default("{}")
+  /// How far they got: the index of the screen they were last on.
+  step        Int      @default(0)
+
+  openedAt    DateTime?
+  submittedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdAt])
 }
