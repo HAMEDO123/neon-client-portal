@@ -259,6 +259,14 @@ Asked for on 2026-12-07: "a questionnaire we send the client, with pictures and 
 - **The pictures** are `public/brief/<question>-<option>.jpg` (600×800), picked from Pinterest searches (`q` on each option keeps the search). They are other people's photos, fine for a private link to one client as a moodboard is; they must not go on a public page such as `/work`. A test fails if an option's picture is missing.
 - **The results** (`/admin/briefs/[id]`): the link, the project it belongs to, the design direction in one card, their board of pictures, and every answer under its section. Manager-only (`requireAdmin`); the two client actions are open on purpose and scoped by the token (`tests/admin-guard.test.ts`).
 
+### The design department (NEON Design)
+The studio's AI design department is a separate desktop program (`Desktop\Projects
+eon-design`: a hub on this PC, an app on the office design PCs and the manager's Mac). It reaches this platform through three routes under `/api/design-dept/`, all behind one bearer secret, `DESIGN_DEPT_KEY` (`lib/design-dept.ts`; unset means shut, as with `CRON_SECRET`):
+- `GET brief/[token]` — a client's style brief in words (direction, every answer in both languages, picture addresses), read before designing.
+- `POST projects` — opens a project's page, **always a DRAFT**; the manager looks and presses Publish. A `briefUrl` ties that brief to the new project.
+- `POST projects/[id]/files` — one finished file a request: `kind=render` into the gallery (room "Renders", and the first one becomes the cover), `drawing` under Drawings (category guessed from the file's name), anything else under Documents.
+The hub calls these on `127.0.0.1:3011`, not through Cloudflare, so a large PDF is not stopped at 100 MB.
+
 ### The client's own app
 A second iOS app, for the studio's clients rather than its staff: one project
 each, from the App Store. `ios/CLIENT-APP.md` is the brief it is built from.
