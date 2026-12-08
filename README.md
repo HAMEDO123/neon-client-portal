@@ -260,10 +260,11 @@ Asked for on 2026-12-07: "a questionnaire we send the client, with pictures and 
 - **The results** (`/admin/briefs/[id]`): the link, the project it belongs to, the design direction in one card, their board of pictures, and every answer under its section. Manager-only (`requireAdmin`); the two client actions are open on purpose and scoped by the token (`tests/admin-guard.test.ts`).
 
 ### The design department (NEON Design)
-The studio's AI design department is a separate desktop program (`Desktop/Projects/neon-design`: a hub on this PC, an app on the office design PCs and the manager's Mac). It reaches this platform through three routes under `/api/design-dept/`, all behind one bearer secret, `DESIGN_DEPT_KEY` (`lib/design-dept.ts`; unset means shut, as with `CRON_SECRET`):
+The studio's AI design department is a separate desktop program (`Desktop/Projects/neon-design`: a hub on this PC, an app on the office design PCs and the manager's Mac). It reaches this platform through four routes under `/api/design-dept/`, all behind one bearer secret, `DESIGN_DEPT_KEY` (`lib/design-dept.ts`; unset means shut, as with `CRON_SECRET`):
 - `GET brief/[token]` — a client's style brief in words (direction, every answer in both languages, picture addresses), read before designing.
 - `POST projects` — opens a project's page, **always a DRAFT**; the manager looks and presses Publish. A `briefUrl` ties that brief to the new project.
 - `POST projects/[id]/files` — one finished file a request: `kind=render` into the gallery (room "Renders", and the first one becomes the cover), `drawing` under Drawings (category guessed from the file's name), anything else under Documents.
+- `POST whatsapp` — `{phone, text}`: asks the person responsible for a project's missing input to send it (a link to the hub's upload page), from the studio's number through `sendWhatsApp`.
 The hub calls these on `127.0.0.1:3011`, not through Cloudflare, so a large PDF is not stopped at 100 MB.
 
 ### The client's own app
