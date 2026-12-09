@@ -8,6 +8,34 @@ import { QUESTIONS, SECTIONS, isSpaceType, optionImage, type BriefQuestion, type
 export type BriefAnswers = Record<string, string[] | string>;
 
 export const BRIEF_PATH = "/brief";
+
+/**
+ * Which kind of place a project is, read from its name, type and portfolio
+ * category, so picking the project fills the brief in (asked for 2026-12-09).
+ * The most particular word wins: a "Dental clinic" is a clinic before it is
+ * "commercial", and a villa is a villa before it is "residential". Null when
+ * nothing says, and the kind already chosen is kept.
+ */
+const SPACE_WORDS: [SpaceType, RegExp][] = [
+  ["clinic", /clinic|dental|dentist|medical|عياد|طبي|اسنان|أسنان/i],
+  ["cafe", /caf[eé]|coffee|كافي|قهوة|كوفي/i],
+  ["restaurant", /restaurant|diner|bistro|مطعم/i],
+  ["villa", /villa|فيلا|فيلّا|قصر|chalet|شاليه/i],
+  ["office", /office|workspace|مكتب|مكاتب/i],
+  ["shop", /shop|store|showroom|boutique(?! hostel)|retail|محل|معرض/i],
+  ["apartment", /apartment|flat|penthouse|duplex|شقة|شقه|residential|سكني/i],
+];
+
+export function guessSpaceType(project: { name?: string | null; projectType?: string | null; portfolioCategory?: string | null }): SpaceType | null {
+  const words = [project.name, project.projectType].filter(Boolean).join(" ");
+  for (const [type, pattern] of SPACE_WORDS) if (pattern.test(words)) return type;
+  const category = (project.portfolioCategory ?? "").toLowerCase();
+  if (category === "offices") return "office";
+  if (category === "residential") return "apartment";
+  // A café says so in its name (above); the studio's other hospitality work is restaurants.
+  if (category === "hospitality") return "restaurant";
+  return null;
+}
 const MAX_TEXT = 2000;
 
 /** The questions for a kind of place, in order, with the ones whose condition the answers do not meet left out. */

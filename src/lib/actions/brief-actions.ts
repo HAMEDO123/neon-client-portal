@@ -35,10 +35,16 @@ export async function createBrief(_before: BriefResult, form: FormData): Promise
   } catch {
     return { ok: false, message: "Sign in again to make a brief." };
   }
-  const clientName = text(form, "clientName", 120);
-  const clientPhone = text(form, "clientPhone", 40) || null;
-  const spaceType = text(form, "spaceType", 20);
   const projectId = text(form, "projectId", 40) || null;
+  // Picking a project fills the form in the browser; this covers a form sent
+  // before that ran, so a brief tied to a project always has its client.
+  const project = projectId
+    ? await prisma.project.findUnique({ where: { id: projectId }, select: { clientName: true, clientPhone: true } })
+    : null;
+  if (projectId && !project) return { ok: false, message: "That project is gone. Pick another." };
+  const clientName = text(form, "clientName", 120) || project?.clientName.trim().slice(0, 120) || "";
+  const clientPhone = text(form, "clientPhone", 40) || project?.clientPhone?.trim().slice(0, 40) || null;
+  const spaceType = text(form, "spaceType", 20);
   if (!clientName) return { ok: false, message: "Write the client's name." };
   if (!isSpaceType(spaceType)) return { ok: false, message: "Choose the kind of place." };
 

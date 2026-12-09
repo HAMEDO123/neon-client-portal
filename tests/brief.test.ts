@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QUESTIONS, SPACE_TYPES, optionImage } from "../src/lib/brief-bank";
-import { cleanAnswers, directionOf, progressOf, questionsFor } from "../src/lib/brief";
+import { cleanAnswers, directionOf, guessSpaceType, progressOf, questionsFor } from "../src/lib/brief";
 
 describe("the style brief", () => {
   it("asks each kind of place its own questions", () => {
@@ -63,5 +63,22 @@ describe("the style brief", () => {
     const missing = QUESTIONS.flatMap((q) => q.options.map((o) => optionImage(q, o)).filter((src): src is string => Boolean(src)))
       .filter((src) => !existsSync(join(process.cwd(), "public", src)));
     assert.deepEqual(missing, []);
+  });
+});
+
+describe("picking a project fills the brief in", () => {
+  it("reads the kind of place from the project", () => {
+    assert.equal(guessSpaceType({ name: "Abu Hashem Villa", projectType: "Interior Design", portfolioCategory: "residential" }), "villa");
+    assert.equal(guessSpaceType({ name: "Smile Care", projectType: "Dental clinic", portfolioCategory: "commercial" }), "clinic");
+    assert.equal(guessSpaceType({ name: "Watin Cafe", projectType: "Interior design", portfolioCategory: "hospitality" }), "cafe");
+    assert.equal(guessSpaceType({ name: "شقة عبدون", projectType: null, portfolioCategory: null }), "apartment");
+    assert.equal(guessSpaceType({ name: "Zain HQ", projectType: "Interior Design", portfolioCategory: "offices" }), "office");
+    assert.equal(guessSpaceType({ name: "Jabal Amman", projectType: "Interior Design", portfolioCategory: "residential" }), "apartment");
+    assert.equal(guessSpaceType({ name: "حبيبة الاشرافية", projectType: "Interior Design", portfolioCategory: "hospitality" }), "restaurant");
+  });
+
+  it("says nothing when nothing says, so the kind already chosen stays", () => {
+    assert.equal(guessSpaceType({ name: "Mr Ahmad", projectType: "Interior Design", portfolioCategory: "commercial" }), null);
+    assert.equal(guessSpaceType({ name: "Hostel", projectType: "Interior design — boutique hostel", portfolioCategory: null }), null);
   });
 });

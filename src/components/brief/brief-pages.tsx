@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { SPACE_LABELS } from "@/lib/brief-bank";
-import { BRIEF_PATH, directionOf, progressOf, readAnswers, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
+import { BRIEF_PATH, directionOf, guessSpaceType, progressOf, readAnswers, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
 import { whatsappLink } from "@/lib/portfolio";
 import { deleteBrief, linkBrief } from "@/lib/actions/brief-actions";
 import { BriefLink, NewBriefForm } from "@/components/admin/brief-admin";
@@ -29,8 +29,14 @@ export async function BriefList({ base }: { base: BriefPortal }) {
       take: 200,
       select: { id: true, clientName: true, spaceType: true, answers: true, openedAt: true, submittedAt: true, createdAt: true, project: { select: { name: true } } },
     }),
-    prisma.project.findMany({ where: { publishState: { not: "ARCHIVED" } }, orderBy: { updatedAt: "desc" }, select: { id: true, name: true } }),
+    prisma.project.findMany({
+      where: { publishState: { not: "ARCHIVED" } },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, name: true, clientName: true, clientPhone: true, projectType: true, portfolioCategory: true },
+    }),
   ]);
+  // What picking a project fills in: its client and, where the project says, the kind of place.
+  const choices = projects.map((p) => ({ id: p.id, name: p.name, clientName: p.clientName, clientPhone: p.clientPhone, spaceType: guessSpaceType(p) }));
 
   return (
     <div className="flex flex-col gap-8">
@@ -42,7 +48,7 @@ export async function BriefList({ base }: { base: BriefPortal }) {
         </p>
       </div>
 
-      <NewBriefForm projects={projects} base={base} />
+      <NewBriefForm projects={choices} base={base} />
 
       <section className="glass rounded-2xl p-6">
         <h3 className="text-base font-semibold text-ink">Sent ({briefs.length})</h3>
