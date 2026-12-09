@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, FileDown, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { SPACE_LABELS } from "@/lib/brief-bank";
 import { BRIEF_PATH, directionOf, guessSpaceType, photosOf, photoSrc, progressOf, readAnswers, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
@@ -129,6 +129,14 @@ export async function BriefDetail({ id, base, canDelete }: { id: string; base: B
             · {done} of {total} answered
           </p>
         </div>
+        <div className="flex items-center gap-1">
+        {/* The whole brief as a PDF to keep (lib/brief-pdf.ts). A plain link: a route, not an action. */}
+        <a
+          href={`${base}/briefs/${brief.id}/brief.pdf`}
+          className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-bg"
+        >
+          <FileDown size={14} /> Download PDF
+        </a>
         {/* Deleting a client's answers stays the manager's (brief-actions.ts). */}
         {canDelete && (
           <form action={deleteBrief.bind(null, brief.id)}>
@@ -137,6 +145,7 @@ export async function BriefDetail({ id, base, canDelete }: { id: string; base: B
             </button>
           </form>
         )}
+        </div>
       </div>
 
       <section className="glass flex flex-col gap-4 rounded-2xl p-6">

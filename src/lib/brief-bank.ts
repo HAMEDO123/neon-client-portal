@@ -695,7 +695,7 @@ export const QUESTIONS: BriefQuestion[] = [
   {
     id: "inspiration", section: "final", kind: "text", for: ALL, photos: true,
     en: "Got a Pinterest board or photos you like?", ar: "عندك بورد بينتريست أو صور عاجبتك؟",
-    hintEn: "Paste the links, or add the pictures themselves.", hintAr: "حط الروابط، أو نزّل الصور نفسها.",
+    hintEn: "Paste the links, or upload the pictures themselves.", hintAr: "حط الروابط، أو ارفع الصور نفسها.",
     options: [],
   },
   {
