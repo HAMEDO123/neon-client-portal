@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, Check, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SECTIONS, SPACE_LABELS, optionImage, type BriefOption, type BriefQuestion, type SpaceType } from "@/lib/brief-bank";
-import { isAnswered, MAX_PHOTOS, PHOTOS_KEY, photosOf, photoSrc, questionsFor, type BriefAnswers } from "@/lib/brief";
+import { greetingName, isAnswered, MAX_PHOTOS, PHOTOS_KEY, photosOf, photoSrc, questionsFor, type BriefAnswers } from "@/lib/brief";
 import { addBriefPhoto, removeBriefPhoto, saveBriefAnswers, submitBrief } from "@/lib/actions/brief-actions";
 import { compressInBrowser } from "@/lib/client-image-compress";
 
@@ -76,7 +76,7 @@ export function BriefFlow(props: {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The newest answers, for a move made from a timer that closed over older ones.
   const latest = useRef<BriefAnswers>(props.initialAnswers);
-  const firstName = props.clientName.split(/\s+/)[0] ?? props.clientName;
+  const firstName = greetingName(props.clientName);
 
   const questions = useMemo(() => questionsFor(props.spaceType, answers), [props.spaceType, answers]);
   const resumeAt = Math.min(props.initialStep, questions.length);

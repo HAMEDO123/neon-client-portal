@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QUESTIONS, SPACE_TYPES, optionImage } from "../src/lib/brief-bank";
-import { cleanAnswers, directionOf, guessSpaceType, isAnswered, keepPhotos, photosOf, photoSrc, progressOf, questionsFor } from "../src/lib/brief";
+import { cleanAnswers, directionOf, greetingName, guessSpaceType, isAnswered, keepPhotos, photosOf, photoSrc, progressOf, questionsFor } from "../src/lib/brief";
 
 describe("the style brief", () => {
   it("asks each kind of place its own questions", () => {
@@ -99,5 +99,20 @@ describe("the client's own pictures", () => {
     assert.equal(isAnswered(inspiration, { photos: ["https://r2.example/briefs/a.jpg"] }), true);
     assert.equal(photoSrc("https://r2.example/briefs/a b.jpg", 320), "/api/media?u=https%3A%2F%2Fr2.example%2Fbriefs%2Fa%20b.jpg&w=320");
     assert.equal(photoSrc("/uploads/briefs/a.jpg"), "/uploads/briefs/a.jpg");
+  });
+});
+
+describe("who the brief says hello to", () => {
+  it("keeps a kunya whole and drops titles", () => {
+    assert.equal(greetingName("Abu Hashem"), "Abu Hashem");
+    assert.equal(greetingName("abu hashem villa"), "abu hashem");
+    assert.equal(greetingName("أبو محمد النابلسي"), "أبو محمد");
+    assert.equal(greetingName("أم علي"), "أم علي");
+    assert.equal(greetingName("Mr Ahmad Saleh"), "Ahmad");
+    assert.equal(greetingName("Dr. Khalil"), "Khalil");
+    assert.equal(greetingName("المهندسة هيا"), "هيا");
+    assert.equal(greetingName("Hala and Farrah"), "Hala");
+    assert.equal(greetingName("  Test  "), "Test");
+    assert.equal(greetingName("Abu"), "Abu");
   });
 });

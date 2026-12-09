@@ -38,6 +38,24 @@ export function guessSpaceType(project: { name?: string | null; projectType?: st
 }
 const MAX_TEXT = 2000;
 
+/** Titles dropped from a greeting: "Mr Ahmad" is greeted as Ahmad. */
+const TITLES = /^(mr|mrs|ms|miss|dr|eng|prof|sheikh|السيد|السيدة|الأستاذ|الاستاذ|الأستاذة|المهندس|المهندسة|الدكتور|الدكتورة|الشيخ|د|م)\.?$/i;
+/** The first half of a kunya, never a name by itself: "Abu Hashem", "أم علي". */
+const KUNYA = /^(abu|abo|abou|um|umm|om|bin|ibn|أبو|ابو|أم|ام|بن|ابن)$/i;
+
+/**
+ * Who the brief says hello to (2026-12-09: "Abu Hashem" was greeted as
+ * "أهلا Abu"). The first name, without a title in front of it, and with the
+ * name after it when it starts a kunya.
+ */
+export function greetingName(clientName: string): string {
+  const words = clientName.trim().split(/\s+/).filter(Boolean);
+  while (words.length > 1 && TITLES.test(words[0])) words.shift();
+  if (!words.length) return clientName.trim();
+  if (words.length > 1 && KUNYA.test(words[0])) return `${words[0]} ${words[1]}`;
+  return words[0];
+}
+
 /**
  * Pictures the client adds themselves, on a question marked `photos` (the
  * Pinterest one, asked for 2026-12-09). Kept in the answers under this key,
