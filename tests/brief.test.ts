@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QUESTIONS, SPACE_TYPES, optionImage } from "../src/lib/brief-bank";
-import { cleanAnswers, directionOf, guessSpaceType, progressOf, questionsFor } from "../src/lib/brief";
+import { cleanAnswers, directionOf, guessSpaceType, isAnswered, keepPhotos, photosOf, photoSrc, progressOf, questionsFor } from "../src/lib/brief";
 
 describe("the style brief", () => {
   it("asks each kind of place its own questions", () => {
@@ -23,14 +23,14 @@ describe("the style brief", () => {
   it("keeps only what the bank allows, and no more than a question takes", () => {
     const clean = cleanAnswers("apartment", {
       style: ["modern", "japandi", "boho", "classic"],
-      wood: ["oak", "walnut"],
+      wood: ["oak", "walnut", "dark"],
       seating: ["booths"],
       floor: ["lava"],
       notes: "  hello  ",
       __proto__: ["x"],
     });
     assert.deepEqual(clean.style, ["modern", "japandi", "boho"]);
-    assert.deepEqual(clean.wood, ["oak"]);
+    assert.deepEqual(clean.wood, ["oak", "walnut"]);
     assert.equal(clean.seating, undefined);
     assert.equal(clean.floor, undefined);
     assert.equal(clean.notes, "hello");
@@ -80,5 +80,24 @@ describe("picking a project fills the brief in", () => {
   it("says nothing when nothing says, so the kind already chosen stays", () => {
     assert.equal(guessSpaceType({ name: "Mr Ahmad", projectType: "Interior Design", portfolioCategory: "commercial" }), null);
     assert.equal(guessSpaceType({ name: "Hostel", projectType: "Interior design — boutique hostel", portfolioCategory: null }), null);
+  });
+});
+
+describe("the client's own pictures", () => {
+  it("are never taken from the browser, only kept from what is stored", () => {
+    const fromBrowser = cleanAnswers("apartment", { photos: ["https://evil.example/x.jpg"], notes: "hi" });
+    assert.equal(fromBrowser.photos, undefined);
+    const kept = keepPhotos(fromBrowser, { photos: ["https://r2.example/briefs/a.jpg"] });
+    assert.deepEqual(photosOf(kept), ["https://r2.example/briefs/a.jpg"]);
+    assert.deepEqual(keepPhotos({ notes: "hi" }, {}), { notes: "hi" });
+  });
+
+  it("answer the Pinterest question on their own, and are shown through the platform", () => {
+    const inspiration = questionsFor("villa").find((q) => q.id === "inspiration")!;
+    assert.ok(inspiration.photos);
+    assert.equal(isAnswered(inspiration, {}), false);
+    assert.equal(isAnswered(inspiration, { photos: ["https://r2.example/briefs/a.jpg"] }), true);
+    assert.equal(photoSrc("https://r2.example/briefs/a b.jpg", 320), "/api/media?u=https%3A%2F%2Fr2.example%2Fbriefs%2Fa%20b.jpg&w=320");
+    assert.equal(photoSrc("/uploads/briefs/a.jpg"), "/uploads/briefs/a.jpg");
   });
 });

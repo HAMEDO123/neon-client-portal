@@ -38,6 +38,36 @@ export function guessSpaceType(project: { name?: string | null; projectType?: st
 }
 const MAX_TEXT = 2000;
 
+/**
+ * Pictures the client adds themselves, on a question marked `photos` (the
+ * Pinterest one, asked for 2026-12-09). Kept in the answers under this key,
+ * which no question uses. Only the upload action writes it: the browser's copy
+ * of the answers is never trusted with it, so saving the answers keeps what is
+ * stored (`keepPhotos`).
+ */
+export const PHOTOS_KEY = "photos";
+export const MAX_PHOTOS = 10;
+
+export function photosOf(answers: unknown): string[] {
+  if (!answers || typeof answers !== "object" || Array.isArray(answers)) return [];
+  const value = (answers as Record<string, unknown>)[PHOTOS_KEY];
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+/** Cleaned answers from the browser, with the stored pictures put back. */
+export function keepPhotos(clean: BriefAnswers, stored: unknown): BriefAnswers {
+  const photos = photosOf(stored);
+  return photos.length ? { ...clean, [PHOTOS_KEY]: photos } : clean;
+}
+
+/**
+ * Where a stored picture is shown from: the platform's own /api/media rather
+ * than R2's r2.dev address, which some networks here cannot open.
+ */
+export function photoSrc(url: string, width = 640) {
+  return url.startsWith("/") ? url : `/api/media?u=${encodeURIComponent(url)}&w=${width}`;
+}
+
 /** The questions for a kind of place, in order, with the ones whose condition the answers do not meet left out. */
 export function questionsFor(type: SpaceType, answers: BriefAnswers = {}): BriefQuestion[] {
   return QUESTIONS.filter((q) => q.for.includes(type)).filter((q) => {
@@ -73,6 +103,7 @@ export function cleanAnswers(type: SpaceType, raw: unknown): BriefAnswers {
 }
 
 export function isAnswered(q: BriefQuestion, answers: BriefAnswers) {
+  if (q.photos && photosOf(answers).length > 0) return true;
   const value = answers[q.id];
   return Array.isArray(value) ? value.length > 0 : typeof value === "string" && value.trim().length > 0;
 }
@@ -89,6 +120,8 @@ export type AnsweredQuestion = {
   question: BriefQuestion;
   chosen: ChosenOption[];
   text: string | null;
+  /** The client's own pictures, on a question that takes them. */
+  photos: string[];
 };
 
 /** Every question the client was shown, with what they chose — for the studio's results page. */
@@ -107,6 +140,7 @@ export function readAnswers(type: SpaceType, answers: BriefAnswers): { section: 
             .filter((o) => ids.includes(o.id))
             .map((o) => ({ id: o.id, en: o.en, ar: o.ar, image: optionImage(question, o), swatch: o.swatch })),
           text: typeof value === "string" ? value : null,
+          photos: question.photos ? photosOf(answers) : [],
         };
       }),
   })).filter((group) => group.items.length > 0);

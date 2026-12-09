@@ -31,11 +31,12 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
     sections: readAnswers(type, answers).map((group) => ({
       section: { en: group.section.en, ar: group.section.ar },
       items: group.items
-        .filter((item) => item.chosen.length > 0 || item.text)
+        .filter((item) => item.chosen.length > 0 || item.text || item.photos.length > 0)
         .map((item) => ({
           question: { en: item.question.en, ar: item.question.ar },
           chosen: item.chosen.map((o) => ({ en: o.en, ar: o.ar, image: o.image ? origin + o.image : null, swatch: o.swatch ?? null })),
           text: item.text,
+          photos: item.photos,
         })),
     })),
   });

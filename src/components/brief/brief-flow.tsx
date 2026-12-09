@@ -2,11 +2,12 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeft, ArrowRight, Check, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SECTIONS, SPACE_LABELS, optionImage, type BriefOption, type BriefQuestion, type SpaceType } from "@/lib/brief-bank";
-import { isAnswered, questionsFor, type BriefAnswers } from "@/lib/brief";
-import { saveBriefAnswers, submitBrief } from "@/lib/actions/brief-actions";
+import { isAnswered, MAX_PHOTOS, PHOTOS_KEY, photosOf, photoSrc, questionsFor, type BriefAnswers } from "@/lib/brief";
+import { addBriefPhoto, removeBriefPhoto, saveBriefAnswers, submitBrief } from "@/lib/actions/brief-actions";
+import { compressInBrowser } from "@/lib/client-image-compress";
 
 // The client's side of the style brief (lib/brief.ts): one question a screen,
 // pictures to tap, bubbles for words, saved as they go. Arabic first — the
@@ -44,6 +45,11 @@ const UI = {
   nothing: { ar: "ما اخترت صور لسا", en: "No pictures picked yet" },
   saving: { ar: "بينحفظ…", en: "Saving…" },
   saved: { ar: "محفوظ", en: "Saved" },
+  addPhoto: { ar: "نزّل صورة", en: "Add a picture" },
+  uploading: { ar: "عم تنرفع…", en: "Uploading…" },
+  photoLimit: { ar: "لحد {n} صور", en: "Up to {n} pictures" },
+  photoFailed: { ar: "ما زبطت الصورة، جرّب وحدة ثانية", en: "That picture didn't go up. Try another one." },
+  yourPhotos: { ar: "صورك", en: "Your pictures" },
 } as const;
 
 function say(lang: Lang, key: keyof typeof UI, vars?: Record<string, string | number>) {
@@ -214,7 +220,7 @@ export function BriefFlow(props: {
       const value = answers[q.id];
       if (!Array.isArray(value)) return [];
       return q.options.filter((o) => value.includes(o.id) && o.q).map((o) => ({ key: `${q.id}-${o.id}`, src: optionImage(q, o), label: o[lang] }));
-    });
+    }).concat(photosOf(answers).map((url) => ({ key: url, src: photoSrc(url), label: say(lang, "yourPhotos") })));
     return shell(
       <div>
         <h1 className="text-center text-3xl font-semibold">{say(lang, "doneTitle")}</h1>
@@ -338,6 +344,19 @@ export function BriefFlow(props: {
             className="mx-auto block w-full max-w-2xl rounded-2xl border border-ink/10 bg-white/80 p-4 text-base outline-none focus:border-clay"
           />
         )}
+
+        {q.photos && (
+          <PhotoAdder
+            token={props.token}
+            lang={lang}
+            photos={photosOf(answers)}
+            onChange={(photos) => {
+              const next = { ...latest.current, [PHOTOS_KEY]: photos };
+              latest.current = next;
+              setAnswers(next);
+            }}
+          />
+        )}
       </div>
     </div>,
     <>
@@ -390,5 +409,76 @@ function Thumb(props: { src: string | null; label: string; className?: string; p
         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-2.5 pb-2 pt-8 text-xs font-semibold text-white">{props.label}</span>
       )}
     </span>
+  );
+}
+
+/**
+ * The client's own pictures, on the Pinterest question: shrunk in the browser,
+ * sent one at a time, shown as they land, and each one removable.
+ */
+function PhotoAdder(props: { token: string; lang: Lang; photos: string[]; onChange: (photos: string[]) => void }) {
+  const { lang, photos } = props;
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const room = MAX_PHOTOS - photos.length;
+
+  async function add(files: FileList | null) {
+    if (!files?.length) return;
+    setError(null);
+    setBusy(true);
+    try {
+      for (const file of Array.from(files).slice(0, room)) {
+        const form = new FormData();
+        form.append("photo", await compressInBrowser(file));
+        const result = await addBriefPhoto(props.token, form).catch(() => ({ ok: false, photos: undefined }));
+        if (result.ok && result.photos) props.onChange(result.photos);
+        else setError(say(lang, "photoFailed"));
+      }
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  async function remove(url: string) {
+    const result = await removeBriefPhoto(props.token, url).catch(() => null);
+    if (result?.ok && result.photos) props.onChange(result.photos);
+  }
+
+  return (
+    <div className="mx-auto mt-4 flex w-full max-w-2xl flex-col gap-3">
+      {photos.length > 0 && (
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {photos.map((url) => (
+            <div key={url} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-ink/5">
+              <Image src={photoSrc(url, 320)} alt="" fill unoptimized className="object-cover" />
+              <button
+                type="button"
+                onClick={() => remove(url)}
+                aria-label="Remove"
+                className="absolute end-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => add(e.target.files)} />
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={busy || room <= 0}
+          onClick={() => input.current?.click()}
+          className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-5 py-2.5 text-sm font-semibold text-ink shadow-sm disabled:opacity-50"
+        >
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+          {busy ? say(lang, "uploading") : say(lang, "addPhoto")}
+        </button>
+        <span className="text-xs text-ink/45">{say(lang, "photoLimit", { n: MAX_PHOTOS })}</span>
+        {error && <span className="text-sm text-clay-deep">{error}</span>}
+      </div>
+    </div>
   );
 }

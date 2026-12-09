@@ -6,7 +6,9 @@ import { prisma } from "@/lib/db";
 import { requireAdmin, requireStaff } from "@/lib/admin-guard";
 import { notifyAdmin } from "@/lib/admin-notifications";
 import { isSpaceType, SPACE_LABELS } from "@/lib/brief-bank";
-import { cleanAnswers, progressOf, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
+import { cleanAnswers, keepPhotos, MAX_PHOTOS, PHOTOS_KEY, photosOf, progressOf, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
+import { deleteFile, saveFile } from "@/lib/storage";
+import { shownError } from "@/lib/refusal";
 
 // The client style brief (lib/brief.ts). The manager or anyone on the team
 // (requireStaff, decided 2026-12-09) writes a brief down and sends its link;
@@ -79,9 +81,9 @@ export async function deleteBrief(id: string) {
  * Open on purpose: scoped by the token in its own `where`.
  */
 export async function saveBriefAnswers(token: string, raw: unknown, step: number): Promise<{ ok: boolean }> {
-  const brief = await prisma.styleBrief.findUnique({ where: { token }, select: { id: true, spaceType: true, openedAt: true } });
+  const brief = await prisma.styleBrief.findUnique({ where: { token }, select: { id: true, spaceType: true, openedAt: true, answers: true } });
   if (!brief) return { ok: false };
-  const answers = cleanAnswers(spaceTypeOf(brief.spaceType), raw);
+  const answers = keepPhotos(cleanAnswers(spaceTypeOf(brief.spaceType), raw), brief.answers);
   await prisma.styleBrief.update({
     where: { token },
     data: {
@@ -98,7 +100,7 @@ export async function submitBrief(token: string, raw: unknown): Promise<{ ok: bo
   const brief = await prisma.styleBrief.findUnique({ where: { token } });
   if (!brief) return { ok: false };
   const type = spaceTypeOf(brief.spaceType);
-  const answers: BriefAnswers = cleanAnswers(type, raw);
+  const answers: BriefAnswers = keepPhotos(cleanAnswers(type, raw), brief.answers);
   const now = new Date();
   await prisma.styleBrief.update({
     where: { token },
@@ -117,4 +119,49 @@ export async function submitBrief(token: string, raw: unknown): Promise<{ ok: bo
   revalidatePath("/employee/briefs");
   revalidatePath(`/employee/briefs/${brief.id}`);
   return { ok: true };
+}
+
+export type BriefPhotos = { ok: boolean; photos?: string[]; message?: string };
+
+/**
+ * A picture the client adds on the Pinterest question (asked for 2026-12-09).
+ * Open on purpose: scoped by the token in its own `where`, like the answers.
+ * At most MAX_PHOTOS, images only (saveFile re-encodes and size-checks them).
+ */
+export async function addBriefPhoto(token: string, form: FormData): Promise<BriefPhotos> {
+  const brief = await prisma.styleBrief.findUnique({ where: { token }, select: { id: true, answers: true } });
+  if (!brief) return { ok: false };
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, message: "No picture was chosen." };
+  if (photosOf(brief.answers).length >= MAX_PHOTOS) return { ok: false, message: `Up to ${MAX_PHOTOS} pictures.` };
+
+  let url: string;
+  try {
+    url = (await saveFile(file, `briefs/${brief.id}`, "image")).url;
+  } catch (cause) {
+    return { ok: false, message: shownError(cause, "That picture could not be saved. Try another one.") };
+  }
+  // Read again: the answers may have been saved while the picture uploaded.
+  const fresh = await prisma.styleBrief.findUnique({ where: { token }, select: { answers: true } });
+  const answers = (fresh?.answers ?? {}) as BriefAnswers;
+  const photos = [...photosOf(answers), url].slice(0, MAX_PHOTOS);
+  await prisma.styleBrief.update({ where: { token }, data: { answers: { ...answers, [PHOTOS_KEY]: photos } } });
+  revalidatePath(`/admin/briefs/${brief.id}`);
+  revalidatePath(`/employee/briefs/${brief.id}`);
+  return { ok: true, photos };
+}
+
+/** The client takes back one of their pictures. Open on purpose: scoped by the token. */
+export async function removeBriefPhoto(token: string, url: string): Promise<BriefPhotos> {
+  const brief = await prisma.styleBrief.findUnique({ where: { token }, select: { id: true, answers: true } });
+  if (!brief) return { ok: false };
+  const answers = (brief.answers ?? {}) as BriefAnswers;
+  const have = photosOf(answers);
+  if (!have.includes(url)) return { ok: true, photos: have };
+  const photos = have.filter((p) => p !== url);
+  await prisma.styleBrief.update({ where: { token }, data: { answers: { ...answers, [PHOTOS_KEY]: photos } } });
+  await deleteFile(url).catch(() => null);
+  revalidatePath(`/admin/briefs/${brief.id}`);
+  revalidatePath(`/employee/briefs/${brief.id}`);
+  return { ok: true, photos };
 }

@@ -48,6 +48,8 @@ export type BriefQuestion = {
   for: SpaceType[];
   /** Shown only when another answer holds one of these option ids. */
   showIf?: { question: string; any: string[] };
+  /** The client may add pictures of their own here as well (lib/brief.ts PHOTOS_KEY). */
+  photos?: boolean;
   options: BriefOption[];
 };
 
@@ -242,7 +244,7 @@ export const QUESTIONS: BriefQuestion[] = [
     en: "Curves or straight lines?", ar: "منحنيات ولا خطوط مستقيمة؟",
     options: [
       o("curves", "Soft curves", "منحنيات ناعمة", "curved furniture interior arches soft"),
-      o("straight", "Straight lines", "خطوط مستقيمة", "linear geometric modern interior straight lines"),
+      o("straight", "Straight lines", "خطوط مستقيمة", "rectilinear minimalist living room straight lines sofa"),
     ],
   },
 
@@ -265,13 +267,18 @@ export const QUESTIONS: BriefQuestion[] = [
     ],
   },
   {
-    id: "wood", section: "materials", kind: "pick", max: 1, for: ALL,
-    en: "Which wood tone?", ar: "أي لون خشب؟",
+    // More shades, light to dark, and room for two (2026-12-09): a client often
+    // wants one wood for the floor and another for the joinery.
+    id: "wood", section: "materials", kind: "pick", max: 2, for: ALL,
+    en: "Which wood tones?", ar: "أي درجات خشب؟",
     options: [
-      o("oak", "Light oak", "سنديان فاتح", "light oak wood interior furniture"),
-      o("walnut", "Walnut", "جوز", "walnut wood interior design"),
-      o("dark", "Dark wood", "خشب غامق", "dark wood interior design wenge"),
-      o("whitewash", "White-washed", "خشب مبيّض", "whitewashed wood interior"),
+      o("whitewash", "White-washed", "خشب مبيّض", "whitewashed oak wood paneling interior"),
+      o("oak", "Light oak", "سنديان فاتح", "light oak wood wall paneling interior"),
+      o("natural", "Natural oak", "سنديان طبيعي", "natural oak veneer cabinetry interior"),
+      o("honey", "Honey / teak", "عسلي / تيك", "teak wood paneling interior warm honey"),
+      o("walnut", "Walnut", "جوز", "walnut wood wall paneling interior"),
+      o("dark", "Dark / wenge", "غامق / وينجي", "dark wenge wood paneling interior"),
+      o("grey", "Grey wood", "خشب رمادي", "grey washed wood paneling interior"),
     ],
   },
   {
@@ -316,8 +323,8 @@ export const QUESTIONS: BriefQuestion[] = [
     options: [
       o("brass", "Brass / gold", "ذهبي", "brass details interior design"),
       o("black", "Matte black", "أسود مطفي", "matte black metal details interior"),
-      o("chrome", "Chrome / silver", "فضي", "chrome stainless steel details interior"),
-      o("bronze", "Bronze / copper", "برونزي", "bronze metal details interior"),
+      o("chrome", "Chrome / silver", "فضي", "polished nickel hardware details interior"),
+      o("bronze", "Bronze / copper", "برونزي", "antique bronze hardware details interior"),
     ],
   },
   {
@@ -336,9 +343,9 @@ export const QUESTIONS: BriefQuestion[] = [
     en: "Lighting mood?", ar: "جو الإضاءة؟",
     options: [
       o("cosy", "Warm & cosy", "دافي ومريح", "warm cozy lighting interior evening"),
-      o("bright", "Bright & clear", "قوي وواضح", "bright well lit interior"),
+      o("bright", "Bright & clear", "قوي وواضح", "bright recessed lighting living room evening"),
       o("dramatic", "Dramatic accents", "درامي بإبراز", "dramatic accent lighting interior"),
-      o("daylight", "Daylight first", "ضو طبيعي", "natural daylight interior large windows"),
+      o("daylight", "Daylight first", "ضو طبيعي", "sunlight shadows through window interior"),
     ],
   },
   {
@@ -421,10 +428,10 @@ export const QUESTIONS: BriefQuestion[] = [
     id: "wardrobe", section: "furniture", kind: "pick", max: 1, for: HOME,
     en: "Wardrobe?", ar: "الخزانة؟",
     options: [
-      o("handleless", "Flat, no handles", "سادة بدون مسكات", "handleless wardrobe bedroom"),
-      o("glass", "Glass with light", "زجاج مع إضاءة", "glass door wardrobe lighting"),
-      o("classic", "Classic panels", "كلاسيك", "classic wardrobe doors bedroom"),
-      o("walkin", "Walk-in closet", "غرفة ملابس", "walk in closet dressing room"),
+      o("handleless", "Flat, no handles", "سادة بدون مسكات", "handleless floor to ceiling wardrobe modern bedroom"),
+      o("glass", "Glass with light", "زجاج مع إضاءة", "glass door wardrobe led lighting bedroom"),
+      o("classic", "Classic panels", "كلاسيك", "classic moulding wardrobe bedroom"),
+      o("walkin", "Walk-in closet", "غرفة ملابس", "modern walk in closet dressing room"),
     ],
   },
   {
@@ -686,9 +693,9 @@ export const QUESTIONS: BriefQuestion[] = [
     options: [],
   },
   {
-    id: "inspiration", section: "final", kind: "text", for: ALL,
+    id: "inspiration", section: "final", kind: "text", for: ALL, photos: true,
     en: "Got a Pinterest board or photos you like?", ar: "عندك بورد بينتريست أو صور عاجبتك؟",
-    hintEn: "Paste the links here.", hintAr: "حط الروابط هون.",
+    hintEn: "Paste the links, or add the pictures themselves.", hintAr: "حط الروابط، أو نزّل الصور نفسها.",
     options: [],
   },
   {

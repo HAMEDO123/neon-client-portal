@@ -162,6 +162,8 @@ const DELIBERATELY_OPEN: Record<string, string> = {
   createComment: "the client comments through their project link, not a session",
   saveBriefAnswers: "the client answers their style brief through its link, not a session",
   submitBrief: "the client finishes their style brief through its link, not a session",
+  addBriefPhoto: "the client adds their own pictures to the style brief through its link, not a session",
+  removeBriefPhoto: "the client removes one of their own pictures through the brief's link, not a session",
 };
 
 /** Which file each deliberately open action lives in. */
@@ -170,6 +172,8 @@ const OPEN_FILE: Record<string, string> = {
   createComment: "comment-actions.ts",
   saveBriefAnswers: "brief-actions.ts",
   submitBrief: "brief-actions.ts",
+  addBriefPhoto: "brief-actions.ts",
+  removeBriefPhoto: "brief-actions.ts",
 };
 
 function read(file: string): string {

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { SPACE_LABELS } from "@/lib/brief-bank";
-import { BRIEF_PATH, directionOf, guessSpaceType, progressOf, readAnswers, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
+import { BRIEF_PATH, directionOf, guessSpaceType, photosOf, photoSrc, progressOf, readAnswers, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
 import { whatsappLink } from "@/lib/portfolio";
 import { deleteBrief, linkBrief } from "@/lib/actions/brief-actions";
 import { BriefLink, NewBriefForm } from "@/components/admin/brief-admin";
@@ -107,6 +107,8 @@ export async function BriefDetail({ id, base, canDelete }: { id: string; base: B
   const direction = directionOf(type, answers);
   const groups = readAnswers(type, answers);
   const board = groups.flatMap((g) => g.items.flatMap((item) => item.chosen.filter((c) => c.image).map((c) => ({ ...c, question: item.question.en }))));
+  // The client's own pictures go on the board too, after the ones they picked.
+  for (const url of photosOf(answers)) board.push({ id: url, en: "Their own picture", ar: "صورة من العميل", image: photoSrc(url), question: "Added by the client" });
 
   return (
     <div className="flex flex-col gap-6">
@@ -196,15 +198,24 @@ export async function BriefDetail({ id, base, canDelete }: { id: string; base: B
         <section key={section.id} className="glass rounded-2xl p-6">
           <h3 className="text-base font-semibold text-ink">{section.en}</h3>
           <ul className="mt-3 flex flex-col divide-y divide-ink/5">
-            {items.map(({ question, chosen, text }) => (
+            {items.map(({ question, chosen, text, photos }) => (
               <li key={question.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start">
                 <span className="w-56 shrink-0 text-sm text-ink/55">{question.en}</span>
                 <div className="flex flex-1 flex-wrap gap-2">
+                  {photos.length > 0 && (
+                    <div className="flex w-full flex-wrap gap-2">
+                      {photos.map((url) => (
+                        <a key={url} href={photoSrc(url, 1600)} target="_blank" rel="noreferrer" className="relative h-24 w-20 overflow-hidden rounded-lg bg-ink/5">
+                          <Image src={photoSrc(url, 320)} alt="" fill unoptimized className="object-cover" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   {text ? (
                     <p className="whitespace-pre-wrap text-sm text-ink" dir="auto">
                       {text}
                     </p>
-                  ) : chosen.length === 0 ? (
+                  ) : chosen.length === 0 && photos.length === 0 ? (
                     <span className="text-sm text-ink/35">—</span>
                   ) : (
                     chosen.map((c) => (
