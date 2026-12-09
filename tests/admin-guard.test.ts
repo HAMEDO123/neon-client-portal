@@ -64,8 +64,9 @@ const EXPECTED: Record<string, { admin: number; staff: number }> = {
   "analytics-actions.ts": { admin: 1, staff: 0 },
   "admin-alert-actions.ts": { admin: 1, staff: 0 },
   "push-test-actions.ts": { admin: 1, staff: 0 },
-  // The client style brief: the manager makes and runs them, the client answers through the link.
-  "brief-actions.ts": { admin: 3, staff: 0 },
+  // The client style brief: the team makes and links them, deleting one is the
+  // manager's, and the client answers through the link.
+  "brief-actions.ts": { admin: 1, staff: 2 },
 };
 
 /**

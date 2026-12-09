@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Home, ListChecks, MessageCircle, MessagesSquare, Radar, ShoppingBag, User } from "lucide-react";
+import { Building2, Home, ListChecks, MessageCircle, MessagesSquare, Palette, Radar, ShoppingBag, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// Six destinations. This said five for a long time, and the sixth was added
+// Seven destinations. The seventh is the client style briefs (2026-12-09): the
+// studio wanted the whole team able to send one and read the answers, not only
+// the manager. Before it there were six, and this said five for a long time, and the sixth was added
 // deliberately rather than drifted into: employees now put drawings, documents
 // and photos onto projects themselves, and work you can do needs a door of its
 // own — reaching it through a task would only be findable while a task happened
@@ -23,6 +25,7 @@ export const EMPLOYEE_DESTINATIONS = [
   { href: "/employee/tasks", label: "Tasks", icon: ListChecks, exact: false },
   { href: "/employee/projects", label: "Projects", icon: Building2, exact: false },
   { href: "/employee/requests", label: "Requests", icon: ShoppingBag, exact: false },
+  { href: "/employee/briefs", label: "Briefs", icon: Palette, exact: false },
   { href: "/employee/profile", label: "Profile", icon: User, exact: false },
   { href: "/employee/chat", label: "Chat", icon: MessagesSquare, exact: false },
 ];

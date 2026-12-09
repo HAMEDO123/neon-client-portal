@@ -6,13 +6,15 @@ import { Check, Copy, ExternalLink, Loader2, MessageCircle } from "lucide-react"
 import { createBrief, type BriefResult } from "@/lib/actions/brief-actions";
 import { SPACE_LABELS, SPACE_TYPES } from "@/lib/brief-bank";
 
-// The manager's side of the style brief: making one, and the link to send.
+// The studio's side of the style brief: making one, and the link to send.
+// The manager and the whole team both use it (components/brief/brief-pages.tsx).
 
-export function NewBriefForm({ projects }: { projects: { id: string; name: string }[] }) {
+/** `base` is the portal the new brief opens in: the manager's or the team's. */
+export function NewBriefForm({ projects, base = "/admin" }: { projects: { id: string; name: string }[]; base?: "/admin" | "/employee" }) {
   const router = useRouter();
   const [state, save, saving] = useActionState<BriefResult, FormData>(async (before, form) => {
     const result = await createBrief(before, form);
-    if (result?.ok && result.id) router.push(`/admin/briefs/${result.id}`);
+    if (result?.ok && result.id) router.push(`${base}/briefs/${result.id}`);
     return result;
   }, null);
 

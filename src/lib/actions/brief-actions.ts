@@ -3,13 +3,14 @@
 import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireAdmin, requireStaff } from "@/lib/admin-guard";
 import { notifyAdmin } from "@/lib/admin-notifications";
 import { isSpaceType, SPACE_LABELS } from "@/lib/brief-bank";
 import { cleanAnswers, progressOf, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
 
-// The client style brief (lib/brief.ts). The manager writes a brief down and
-// sends its link; the client answers through the link, which is the whole of
+// The client style brief (lib/brief.ts). The manager or anyone on the team
+// (requireStaff, decided 2026-12-09) writes a brief down and sends its link;
+// deleting one, and with it the client's answers, stays the manager's; the client answers through the link, which is the whole of
 // their credential — the same arrangement as a project's /p/<token>. So the two
 // client actions take the token and nothing else, and find nothing without it.
 
@@ -30,9 +31,9 @@ function newToken(name: string) {
 /** A new brief for a client: who, which kind of place, and optionally the project it belongs to. */
 export async function createBrief(_before: BriefResult, form: FormData): Promise<BriefResult> {
   try {
-    await requireAdmin();
+    await requireStaff();
   } catch {
-    return { ok: false, message: "Unlock editing to make a brief." };
+    return { ok: false, message: "Sign in again to make a brief." };
   }
   const clientName = text(form, "clientName", 120);
   const clientPhone = text(form, "clientPhone", 40) || null;
@@ -46,16 +47,19 @@ export async function createBrief(_before: BriefResult, form: FormData): Promise
     select: { id: true },
   });
   revalidatePath("/admin/briefs");
+  revalidatePath("/employee/briefs");
   return { ok: true, message: "Brief made. Send the link to the client.", id: brief.id };
 }
 
 /** Tie a brief to a project, or untie it. */
 export async function linkBrief(id: string, form: FormData) {
-  await requireAdmin();
+  await requireStaff();
   const projectId = String(form.get("projectId") ?? "") || null;
   await prisma.styleBrief.update({ where: { id }, data: { projectId } });
   revalidatePath(`/admin/briefs/${id}`);
   revalidatePath("/admin/briefs");
+  revalidatePath(`/employee/briefs/${id}`);
+  revalidatePath("/employee/briefs");
 }
 
 export async function deleteBrief(id: string) {
@@ -104,5 +108,7 @@ export async function submitBrief(token: string, raw: unknown): Promise<{ ok: bo
   });
   revalidatePath("/admin/briefs");
   revalidatePath(`/admin/briefs/${brief.id}`);
+  revalidatePath("/employee/briefs");
+  revalidatePath(`/employee/briefs/${brief.id}`);
   return { ok: true };
 }
