@@ -183,6 +183,51 @@ NEON Interior Design`;
         </form>
       </section>
 
+      <section className="glass flex flex-col gap-4 rounded-2xl p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-base font-semibold text-ink">Design references</h3>
+          <span className="text-sm text-ink/55">
+            {brief.boardAt
+              ? `${lovedCount(boardState)} loved · updated ${brief.boardAt.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Amman" })}`
+              : "Not opened yet"}
+          </span>
+        </div>
+        <p className="text-sm text-ink/55">A separate link: 72 reference pictures. The client loves the looks they like and can try new colours on them.</p>
+        <BriefLink url={refsUrl} whatsapp={refsWhatsapp} />
+        {boardRooms.map((room) => (
+          <div key={room.key} className="flex flex-col gap-3 border-t border-ink/5 pt-4">
+            <h4 className="text-sm font-semibold text-ink">{room.name}</h4>
+            {room.loved.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {room.loved.map((ref) => (
+                  <figure key={ref.n} className="flex flex-col gap-2">
+                    <a href={ref.image} target="_blank" rel="noreferrer" className="relative aspect-[4/3] overflow-hidden rounded-xl bg-ink/5">
+                      <Image src={ref.image} alt={ref.caption} fill unoptimized className="object-cover" />
+                      <span className="absolute start-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">No. {String(ref.n).padStart(2, "0")}</span>
+                    </a>
+                    {ref.colours.length > 0 && (
+                      <figcaption className="flex flex-wrap gap-1.5">
+                        {ref.colours.map((c) => (
+                          <span key={c.piece} className="inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/70 py-0.5 pe-2 ps-0.5 text-xs text-ink" title={c.palette ?? undefined}>
+                            <span className="h-4 w-4 rounded-full ring-1 ring-ink/15" style={{ background: c.hex }} />
+                            {c.piece}: {c.name ?? c.hex.toUpperCase()}
+                          </span>
+                        ))}
+                      </figcaption>
+                    )}
+                  </figure>
+                ))}
+              </div>
+            )}
+            {room.note && (
+              <p className="whitespace-pre-wrap rounded-xl bg-ink/[0.03] px-3 py-2 text-sm text-ink" dir="auto">
+                {room.note}
+              </p>
+            )}
+          </div>
+        ))}
+      </section>
+
       {direction.length > 0 && (
         <section className="glass rounded-2xl p-6">
           <h3 className="text-base font-semibold text-ink">Design direction</h3>
@@ -261,51 +306,6 @@ NEON Interior Design`;
           </ul>
         </section>
       ))}
-
-      <section className="glass flex flex-col gap-4 rounded-2xl p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-base font-semibold text-ink">Design references</h3>
-          <span className="text-sm text-ink/55">
-            {brief.boardAt
-              ? `${lovedCount(boardState)} loved · updated ${brief.boardAt.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Amman" })}`
-              : "Not opened yet"}
-          </span>
-        </div>
-        <p className="text-sm text-ink/55">A separate link: 72 reference pictures. The client loves the looks they like and can try new colours on them.</p>
-        <BriefLink url={refsUrl} whatsapp={refsWhatsapp} />
-        {boardRooms.map((room) => (
-          <div key={room.key} className="flex flex-col gap-3 border-t border-ink/5 pt-4">
-            <h4 className="text-sm font-semibold text-ink">{room.name}</h4>
-            {room.loved.length > 0 && (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {room.loved.map((ref) => (
-                  <figure key={ref.n} className="flex flex-col gap-2">
-                    <a href={ref.image} target="_blank" rel="noreferrer" className="relative aspect-[4/3] overflow-hidden rounded-xl bg-ink/5">
-                      <Image src={ref.image} alt={ref.caption} fill unoptimized className="object-cover" />
-                      <span className="absolute start-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">No. {String(ref.n).padStart(2, "0")}</span>
-                    </a>
-                    {ref.colours.length > 0 && (
-                      <figcaption className="flex flex-wrap gap-1.5">
-                        {ref.colours.map((c) => (
-                          <span key={c.piece} className="inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/70 py-0.5 pe-2 ps-0.5 text-xs text-ink" title={c.palette ?? undefined}>
-                            <span className="h-4 w-4 rounded-full ring-1 ring-ink/15" style={{ background: c.hex }} />
-                            {c.piece}: {c.name ?? c.hex.toUpperCase()}
-                          </span>
-                        ))}
-                      </figcaption>
-                    )}
-                  </figure>
-                ))}
-              </div>
-            )}
-            {room.note && (
-              <p className="whitespace-pre-wrap rounded-xl bg-ink/[0.03] px-3 py-2 text-sm text-ink" dir="auto">
-                {room.note}
-              </p>
-            )}
-          </div>
-        ))}
-      </section>
     </div>
   );
 }
