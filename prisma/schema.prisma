@@ -2483,6 +2483,10 @@ model StyleBrief {
 
   openedAt    DateTime?
   submittedAt DateTime?
+  // The design-reference board (/brief/<token>/references), a page of its own:
+  // { state: { likes, mat, notes, name, lang }, summary } as the board last saved it.
+  board       Json?
+  boardAt     DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
