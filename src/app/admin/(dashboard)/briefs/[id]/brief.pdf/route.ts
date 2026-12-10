@@ -26,5 +26,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     submittedAt: brief.submittedAt,
     createdAt: brief.createdAt,
     projectName: brief.project?.name ?? null,
+    board: brief.board,
+    boardAt: brief.boardAt,
   });
 }

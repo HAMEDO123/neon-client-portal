@@ -61,7 +61,8 @@ export function AdminShell({
 
   // Forms and lists read better in a narrow column, but the task board is a
   // matrix — it gets the whole window so it fits without sideways scrolling.
-  const wide = pathname.startsWith("/admin/tasks");
+  // Style briefs too (2026-12-10: "why don't you make it full width").
+  const wide = pathname.startsWith("/admin/tasks") || pathname.startsWith("/admin/briefs");
 
   // An open conversation and the WhatsApp tab fill the window and scroll
   // inside themselves, the way a messaging app does; every other page scrolls

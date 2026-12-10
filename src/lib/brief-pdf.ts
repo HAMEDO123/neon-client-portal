@@ -3,11 +3,13 @@ import { SPACE_LABELS } from "@/lib/brief-bank";
 import { directionOf, photosOf, progressOf, readAnswers, spaceTypeOf, type BriefAnswers } from "@/lib/brief";
 import { drawLine, INK, loadImage, MUTED, pdfDownload, startPdf } from "@/lib/gallery-pdf";
 import { inParallel } from "@/lib/gallery-pdf-cache";
+import { cleanBoard, lovedCount, readBoard } from "@/lib/brief-board";
 
 // A client's style brief as one PDF to download and keep (asked for
 // 2026-12-09: "اعطيني PDF ملخص فيه"): the facts and the design direction on
 // top, a board of every picture they picked or uploaded, then every answer
-// under its section. Served to the manager (/admin/briefs/[id]/brief.pdf) and
+// under its section, then the design-references link's choices on pages of
+// their own (2026-12-10). Served to the manager (/admin/briefs/[id]/brief.pdf) and
 // the team (/employee/briefs/[id]/brief.pdf); not "use server", both routes check.
 
 const W = 595; // A4 portrait, in points
@@ -24,6 +26,9 @@ export type BriefPdfInput = {
   submittedAt: Date | null;
   createdAt: Date;
   projectName: string | null;
+  /** StyleBrief.board — the design-references link's choices, if any. */
+  board?: unknown;
+  boardAt?: Date | null;
 };
 
 type Cursor = { page: PDFPage; y: number };
@@ -182,6 +187,88 @@ export async function buildBriefPdf(brief: BriefPdfInput) {
       at.y -= 4;
     }
     at.y -= 10;
+  }
+
+  // ── Design references: the second link, on pages of its own ─────────────
+  const boardState = brief.board ? cleanBoard((brief.board as { state?: unknown }).state) : null;
+  const boardRooms = boardState ? readBoard(boardState) : [];
+  if (boardState && boardRooms.length) {
+    at = newPage();
+    await text("Design references", 18, { bold: true });
+    at.y -= 18;
+    const updated = brief.boardAt
+      ? `  ·  updated ${brief.boardAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Amman" })}`
+      : "";
+    await text(`${lovedCount(boardState)} reference${lovedCount(boardState) === 1 ? "" : "s"} loved${updated}`, 10, { color: MUTED });
+    at.y -= 14;
+    at.page.drawLine({ start: { x: M, y: at.y }, end: { x: W - M, y: at.y }, thickness: 1, color: LINE });
+    at.y -= 24;
+
+    const cols = 3;
+    const gap = 12;
+    const tw = (W - M * 2 - gap * (cols - 1)) / cols;
+    const th = tw * 0.75;
+    const lineH = 11;
+    for (const roomOut of boardRooms) {
+      room(40 + (roomOut.loved.length ? th + 30 : 30));
+      await text(roomOut.name, 13, { bold: true });
+      at.y -= 16;
+      const images = await inParallel(roomOut.loved, 6, (ref) => loadImage(ref.image));
+      for (let i = 0; i < roomOut.loved.length; i += cols) {
+        const row = roomOut.loved.slice(i, i + cols);
+        const tallest = Math.max(...row.map((ref) => ref.colours.length));
+        const rowH = th + 18 + tallest * lineH;
+        room(rowH + 10);
+        for (let c = 0; c < row.length; c++) {
+          const ref = row[c];
+          const x = M + c * (tw + gap);
+          at.page.drawRectangle({ x, y: at.y - th, width: tw, height: th, color: rgb(0.95, 0.94, 0.93) });
+          const bytes = images[i + c];
+          if (bytes) {
+            try {
+              const img = await pdf.embedJpg(bytes);
+              const scale = Math.min(tw / img.width, th / img.height);
+              const w = img.width * scale;
+              const h = img.height * scale;
+              at.page.drawImage(img, { x: x + (tw - w) / 2, y: at.y - th + (th - h) / 2, width: w, height: h });
+            } catch {
+              // An unreadable picture leaves its tile blank rather than costing the document.
+            }
+          }
+          const top = at.y;
+          at.y = top - th - 12;
+          await text(`No. ${String(ref.n).padStart(2, "0")}`, 9, { x, bold: true });
+          for (let k = 0; k < ref.colours.length; k++) {
+            const colour = ref.colours[k];
+            at.y = top - th - 12 - (k + 1) * lineH;
+            const hex = colour.hex.replace("#", "");
+            at.page.drawRectangle({
+              x,
+              y: at.y - 1,
+              width: 7,
+              height: 7,
+              color: rgb(parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255),
+              borderColor: LINE,
+              borderWidth: 0.5,
+            });
+            const label = `${colour.piece}: ${colour.name ?? colour.hex.toUpperCase()}`;
+            await text(wrap(label, fonts.regular, 7.5, tw - 11)[0] ?? "", 7.5, { x: x + 11, color: MUTED });
+          }
+          at.y = top;
+        }
+        at.y -= rowH + 10;
+      }
+      if (roomOut.note) {
+        const rows = wrap(roomOut.note, fonts.regular, 10, W - M * 2 - 40);
+        room(rows.length * 14 + 10);
+        await text("Note", 9.5, { color: MUTED });
+        for (const row of rows) {
+          await text(row, 10, { x: M + 40 });
+          at.y -= 14;
+        }
+      }
+      at.y -= 16;
+    }
   }
 
   // Page numbers along the foot.

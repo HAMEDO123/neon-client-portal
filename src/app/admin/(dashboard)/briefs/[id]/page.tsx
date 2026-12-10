@@ -5,7 +5,8 @@ import { BriefDetail } from "@/components/brief/brief-pages";
 
 export const metadata = { title: "Style brief" };
 
-export default async function BriefPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BriefPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string }> }) {
   const { id } = await params;
-  return <BriefDetail id={id} base="/admin" canDelete />;
+  const view = (await searchParams).view === "references" ? "references" : "questions";
+  return <BriefDetail id={id} base="/admin" canDelete view={view} />;
 }
