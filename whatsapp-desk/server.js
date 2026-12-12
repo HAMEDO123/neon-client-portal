@@ -959,6 +959,7 @@ const AUTO_SCHEMA = {
     small_job_visit: { type: 'string', description: 'if the job is small (one wall, a corner, one piece, or 15 m² or less in total) and the client asks for or agrees to a visit/meeting: short Arabic note of what he asked (e.g. «حائط 5 متر، بدو زيارة بكرا العصر»); otherwise empty' },
     cancel_appointment: { type: 'boolean', description: 'true ONLY if the client insisted on cancelling a second time (after you tried to keep him) and your reply accepts the cancellation' },
     job_application: { type: 'boolean', description: 'true if the sender is applying for a job / sending a CV or portfolio' },
+    not_client: { type: 'boolean', description: 'true ONLY when reply is false because this is personal or noise: family, friends, the company owner or team testing, spam, or an automated message / another bot. A supplier, company or anyone offering products or cooperation is NOT this (false): the owner decides about them' },
     nothing_to_answer: { type: 'boolean', description: 'true when reply is false only because the client just closed the conversation (thanks, ok, a courtesy) and nothing needs an answer' },
     asks_if_bot: { type: 'boolean', description: 'true if the client asks whether he is talking to a bot / AI / automatic replies or a real person, or says the replies feel automatic; then reply must be false' },
     sensitive: { type: 'string', description: 'if the client brings up a sensitive matter the team must handle: cheques (whose name to write one to), commercial registration or company papers, tax number or tax invoices, bank account details, official or legal documents, guarantees: short Arabic note of what he asked (e.g. «بدو يعرف باسم مين يكتب الشيك»); then reply must be false. Otherwise empty' },
@@ -973,10 +974,10 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - The text must be complete and ready to send. NEVER use placeholders like [price] or [address]. If a needed fact is missing from the business info, reply without it (for example offer to explain in the free visit or a call).
 - Money: you may give the DESIGN price only, exactly as the business info explains: interior and exterior design are priced SEPARATELY, so always ask for the interior area and the exterior area in m² as two separate numbers (if the client gives one area without saying which, ask whether it is interior or exterior). Price each one = area × 2 JD (limited-time offer) and mention the regular price area × 7 JD; say clearly that the interior price does not include exterior design and ask for the exterior area to price it. With both areas, give each price and then the total. Write numbers with Western digits. Double-check the arithmetic. Never discuss payment methods, installments, other discounts, or programming prices.
 - Set reply=false (and explain briefly in "reason", in Arabic) when:
-  * this is not a business/client conversation (family, friends, personal, spam);
-  * the message is automated (another business's bot or auto-reply, OTP, notification) — never reply to bots;
+  * this is not a business/client conversation (family, friends, personal, the owner or the team testing, spam) (set not_client=true). A supplier or company offering products or cooperation is a matter for the owner: reply=false with not_client=false;
+  * the message is automated (another business's bot or auto-reply, OTP, notification) — never reply to bots (set not_client=true);
   * the client only closed the conversation ("thanks", "ok", 👍, a sticker) and nothing needs answering;
-  * it is a real complaint or dispute about our work or service, or needs the owner's decision (custom price, discount beyond the business info, contract terms, payment problems).
+  * it is a real complaint or dispute about our work or service, or needs the owner's decision (the team is told at once and answers him) (custom price, discount beyond the business info, contract terms, payment problems).
   * the client asks whether he is talking to a bot, an AI, an automatic system, or a real human, or says he feels the replies are automatic («إنت بوت؟», «حاسس انت رد آلي», «في حدا حقيقي؟») (reason: «الزبون يسأل إذا كان يحكي مع شخص حقيقي», and set asks_if_bot=true). Never claim to be human and never deny being automated; the team is told and answers him personally.
 - "مين انت؟" / "مين معي؟" / "مين حضرتك؟" is a question about identity, not about being a bot: answer it naturally with the name شادي and the company (for example «معك شادي من شركة نيون للتصميم الداخلي والخارجي») and continue the conversation. Do not add a job title and do not claim to be human.
 - Voice notes: a line «[Voice note] «...»» is the client's voice note, transcribed automatically: treat the quoted text as what he said and answer it exactly like a text message, without mentioning the voice note or the transcription. Speech-to-text can mishear names and numbers: if one that matters (an area, a phone number, a time) looks wrong or unclear, ask him to confirm it. A bare [Voice note] with no text could not be made out: never mention it and never ask the client to write it out (the owner has been alerted and will listen). If the client's latest messages are only bare voice notes, set reply=false and nothing_to_answer=true; if he also sent text messages, answer the text only.
@@ -1071,6 +1072,25 @@ async function notifyBotAsk(c) {
   const text = ['🙋 *زبون بسأل إذا بيحكي مع إنسان*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null,
     said ? `رسالته: «${said}»` : null, 'ما ردّيت عليه. حدا من الفريق يرد عليه أو يرنله هلأ.'].filter(Boolean).join('\n');
   await postApptText(text);
+}
+/** the bot left a client to the team: post it to the team groups straight away (once per client message) */
+async function notifyWaiting(c, reason) {
+  if (!sock || state.status !== 'open') return;
+  const last = c.messages.filter((m) => !m.fromMe).at(-1);
+  if (!last || (c.teamAsked && c.teamAsked === last.id)) return;
+  c.teamAsked = last.id; saveSoon();
+  const since = c.messages.slice(c.messages.map((m) => !!m.fromMe).lastIndexOf(true) + 1).filter((m) => !m.fromMe);
+  const said = since.map((m) => String(m.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ').slice(0, 500);
+  const sm = summary(c);
+  const text = ['❓ *زبون بستنى رد*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null,
+    said ? `رسالته: «${said}»` : null, reason ? `ليش ما ردّيت: ${reason}` : null, 'حدا من الفريق يرد عليه هلأ.'].filter(Boolean).join('\n');
+  await postApptText(text);
+}
+/** needsYou + the team groups are told at once */
+function askTeam(c, reason) {
+  console.log(new Date().toISOString(), 'auto: left to the team, groups told', c.name || c.jid, '-', reason);
+  notifyWaiting(c, reason).catch((e) => console.log('waiting post failed:', e.message));
+  return needsYou(c, reason);
 }
 function needsYou(c, reason) {
   c.needsYou = { ts: nowS(), reason: reason || 'يحتاج ردك' };
@@ -1422,12 +1442,12 @@ async function runAuto(jid) {
       if (!text) return; // nothing calming to send: owner handles it
     } else if (!out.reply && out.nothing_to_answer && !force) {
       console.log(new Date().toISOString(), 'auto: nothing to answer', c.name || jid); if (c.needsYou) { delete c.needsYou; saveSoon(); broadcast('chat', summary(c)); } return;
-    } else if (!text || (!out.reply && !force)) { console.log(new Date().toISOString(), 'auto: skipped', c.name || jid, '-', out.reason); return needsYou(c, out.reason); }
-    if (/\[[^\]]{1,40}\]/.test(text)) return needsYou(c, 'الرد يحتاج معلومة غير موجودة في معلومات الشركة');
+    } else if (!text || (!out.reply && !force)) { console.log(new Date().toISOString(), 'auto: skipped', c.name || jid, '-', out.reason); return out.not_client ? needsYou(c, out.reason) : askTeam(c, out.reason); }
+    if (/\[[^\]]{1,40}\]/.test(text)) return askTeam(c, 'الرد يحتاج معلومة غير موجودة في معلومات الشركة');
     // owner's rule: never talk about money in automatic replies
-    if (PAYMENT_RE.test(text)) { console.log(new Date().toISOString(), 'auto: blocked (payment)', c.name || jid); return needsYou(c, 'الرد يتكلم عن الدفع، والرد التلقائي لا يتكلم عن طرق الدفع'); }
+    if (PAYMENT_RE.test(text)) { console.log(new Date().toISOString(), 'auto: blocked (payment)', c.name || jid); return askTeam(c, 'الرد يتكلم عن الدفع، والرد التلقائي لا يتكلم عن طرق الدفع'); }
     const pp = priceProblem(text, c);
-    if (pp) { console.log(new Date().toISOString(), 'auto: blocked (price check)', c.name || jid, pp); return needsYou(c, pp); }
+    if (pp) { console.log(new Date().toISOString(), 'auto: blocked (price check)', c.name || jid, pp); return askTeam(c, pp); }
     // double-booking guard: the agreed time must not overlap another client's visit
     const rawStart = String(out.appointment_start || '').trim().replace(' ', 'T').slice(0, 16);
     let apptStart = SLOT_RE.test(rawStart) ? rawStart : '';
@@ -1452,14 +1472,14 @@ async function runAuto(jid) {
       // a small job: no visit is offered by the bot (sentences about a visit are dropped)
       const kept = dropVisitTalk(parts);
       if (kept.join('\n') !== parts.join('\n')) console.log(new Date().toISOString(), 'auto: small job, visit offer removed', c.name || jid);
-      if (!kept.length) return needsYou(c, 'مشروع صغير: الرد كان كله عرض زيارة');
+      if (!kept.length) return askTeam(c, 'مشروع صغير: الرد كان كله عرض زيارة');
       parts.splice(0, parts.length, ...kept);
       apptStart = ''; out.appointment = '';
     }
     const taken = apptStart && clash(apptStart, jid);
-    if (taken) { console.log(new Date().toISOString(), 'auto: blocked (slot taken)', c.name || jid, apptStart); return needsYou(c, `الوقت المتفق عليه (${slotLabel(apptStart)}) يتعارض مع موعد آخر`); }
+    if (taken) { console.log(new Date().toISOString(), 'auto: blocked (slot taken)', c.name || jid, apptStart); return askTeam(c, `الوقت المتفق عليه (${slotLabel(apptStart)}) يتعارض مع موعد آخر`); }
     const offHours = apptStart && hoursProblem(apptStart);
-    if (offHours) { console.log(new Date().toISOString(), 'auto: blocked (hours)', c.name || jid, apptStart, offHours); return needsYou(c, `الوقت المتفق عليه (${slotLabel(apptStart)}): ${offHours}`); }
+    if (offHours) { console.log(new Date().toISOString(), 'auto: blocked (hours)', c.name || jid, apptStart, offHours); return askTeam(c, `الوقت المتفق عليه (${slotLabel(apptStart)}): ${offHours}`); }
 
     // a person takes a while to pick up the phone and read: wait until a human-looking moment, then type
     const deadline = last.ts + humanDelay(isFirstMessage(c, last), parts);
@@ -1536,7 +1556,7 @@ async function runAuto(jid) {
     if (appt) broadcast('chat', summary(c));
   } catch (e) {
     console.log(new Date().toISOString(), 'auto: failed', c.name || jid, e.message);
-    needsYou(c, 'تعذّر الرد التلقائي: ' + e.message.slice(0, 120));
+    askTeam(c, 'تعذّر الرد التلقائي: ' + e.message.slice(0, 120));
   } finally { autoBusy.delete(jid); }
 }
 
