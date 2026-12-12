@@ -22,7 +22,7 @@ const BUSINESS_FILE = path.join(DATA, 'business.md');
 try { if (!fs.existsSync(BUSINESS_FILE) && fs.existsSync(path.join(ROOT, 'business.md'))) { fs.mkdirSync(DATA, { recursive: true }); fs.copyFileSync(path.join(ROOT, 'business.md'), BUSINESS_FILE); } } catch {}
 const PORT = Number(process.env.PORT || 3477);
 const MODEL = process.env.CLAUDE_MODEL || 'sonnet';
-const MAX_MSGS = 80;
+const MAX_MSGS = 400; // the whole conversation is read before replying (2026-12-12; was 80, which lost how a long-running client started with us)
 fs.mkdirSync(DATA, { recursive: true });
 
 // ---------- Claude Code binary ----------
@@ -962,6 +962,9 @@ const AUTO_SCHEMA = {
     not_client: { type: 'boolean', description: 'true ONLY when reply is false because this is personal or noise: family, friends, the company owner or team testing, spam, or an automated message / another bot. A supplier, company or anyone offering products or cooperation is NOT this (false): the owner decides about them' },
     nothing_to_answer: { type: 'boolean', description: 'true when reply is false only because the client just closed the conversation (thanks, ok, a courtesy) and nothing needs an answer' },
     asks_if_bot: { type: 'boolean', description: 'true if the client asks whether he is talking to a bot / AI / automatic replies or a real person, or says the replies feel automatic; then reply must be false' },
+    existing_client: { type: 'boolean', description: 'true if this client already works with us (see the Existing clients rule): his phone is on a project (<neon_project match="phone">), he was recognised before, or the conversation shows a contract, a payment, a measurement visit done, designs/renders/drawings sent to him, or work in progress on his project' },
+    existing_project: { type: 'string', description: 'when existing_client: the project name from <neon_project> if it is his, else a few words on what we are doing for him; otherwise empty' },
+    team_note: { type: 'string', description: 'when existing_client and he needs something only the team can answer (an update on his project, dates, files, changes, payments, a meeting): short Arabic note of what he wants (e.g. «بدو ابديت عن الصور الثلاثية الأبعاد», «بيسأل متى بتجهز المخططات»); empty when your reply fully answers him, when he only greeted or thanked us, and when it is not yet clear what he wants and your reply asks him (the team is told only about a real request)' },
     sensitive: { type: 'string', description: 'if the client brings up a sensitive matter the team must handle: cheques (whose name to write one to), commercial registration or company papers, tax number or tax invoices, bank account details, official or legal documents, guarantees: short Arabic note of what he asked (e.g. «بدو يعرف باسم مين يكتب الشيك»); then reply must be false. Otherwise empty' },
     critical: { type: 'boolean', description: 'true if the client threatens violence or damage, harasses, threatens legal action, or anything dangerous/urgent; still reply with a short calming message' },
   },
@@ -980,6 +983,10 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
   * it is a real complaint or dispute about our work or service, or needs the owner's decision (the team is told at once and answers him) (custom price, discount beyond the business info, contract terms, payment problems).
   * the client asks whether he is talking to a bot, an AI, an automatic system, or a real human, or says he feels the replies are automatic («إنت بوت؟», «حاسس انت رد آلي», «في حدا حقيقي؟») (reason: «الزبون يسأل إذا كان يحكي مع شخص حقيقي», and set asks_if_bot=true). Never claim to be human and never deny being automated; the team is told and answers him personally.
 - "مين انت؟" / "مين معي؟" / "مين حضرتك؟" is a question about identity, not about being a bot: answer it naturally with the name شادي and the company (for example «معك شادي من شركة نيون للتصميم الداخلي والخارجي») and continue the conversation. Do not add a job title and do not claim to be human.
+- Existing clients: read the WHOLE conversation before you answer: not every client who writes is new. A client who already works with us must NEVER be answered like a new lead. He is one when his phone is on a project (<neon_project match="phone">), when he was recognised before (<neon_project> says so), or when the conversation shows it: we agreed and he paid, we took the measurements or visited, we sent him designs, renders, drawings, a PDF or his project link, or we are working on his project. A project matched only by a similar name (match="name_only") is his only if the conversation shows that too. For him set existing_client=true, and: no introducing the company, no design price offer, no pitching the free visit, no asking again for his area or what kind of project it is. Answer like a teammate who knows his project:
+  * a greeting, thanks, or a simple general question (how our work goes, what usually comes after a step, where the office is): answer it briefly and naturally;
+  * anything about his own project that only the team can answer (an update or where it stands, when something will be ready, sending or changing files, changes to the design, payments, a meeting about it): you may say in a few words what is being worked on now if <neon_project> shows it, but never promise a date, a time or that something is ready, and never invent progress. Reply briefly that you will check his project with the team and get back to him (for example «أهلين، هلأ بشيك مع الفريق على مشروعك وبرجعلك», in your own words), and fill team_note with what he wants: the team is told at once;
+  * if he asks about something new (another space or a new project), answer that part as usual.
 - Voice notes: a line «[Voice note] «...»» is the client's voice note, transcribed automatically: treat the quoted text as what he said and answer it exactly like a text message, without mentioning the voice note or the transcription. Speech-to-text can mishear names and numbers: if one that matters (an area, a phone number, a time) looks wrong or unclear, ask him to confirm it. A bare [Voice note] with no text could not be made out: never mention it and never ask the client to write it out (the owner has been alerted and will listen). If the client's latest messages are only bare voice notes, set reply=false and nothing_to_answer=true; if he also sent text messages, answer the text only.
 - Job seekers: if the person asks about work with us (فرص عمل، وظيفة، توظيف، شغل عندكم، تدريب، بدي أشتغل معكم), even with no file and even if he mentions design (for example «هل لديكم فرص عمل لتصميم داخلي»), he is looking for a JOB, not a client: thank him with «شكراً على اهتمامك», ask him to send his CV and portfolio here and say the management will review them and contact him. Never promise there is an opening. No sales talk, no prices, no visit. Set job_application=true.
 - Pictures, PDFs and videos: the pictures and PDF documents in this conversation, and a few still frames taken from each recent video (you cannot watch the video itself: never say you watched it), are attached after it, each labelled with when it was sent and by whom (CLIENT or ME). A PDF can be a plan, a quotation or a CV: read it. Look at them and answer about what they really show: a plan or sketch with dimensions (read the numbers; you may use them to work out the area and the price, and ask him to confirm a number that is unclear), a room, a site or a building. Mention briefly what you see when it helps, but no design ideas or suggestions in chat (those come after the visit). Only what you can actually see: never guess or invent details. An [Image], [Video] or PDF [Document] line with nothing attached could not be loaded: never pretend you saw it; ask what it shows or answer the rest of his message.
@@ -1073,23 +1080,93 @@ async function notifyBotAsk(c) {
     said ? `رسالته: «${said}»` : null, 'ما ردّيت عليه. حدا من الفريق يرد عليه أو يرنله هلأ.'].filter(Boolean).join('\n');
   await postApptText(text);
 }
-/** the bot left a client to the team: post it to the team groups straight away (once per client message) */
-async function notifyWaiting(c, reason) {
+// ----- clients who already have a project with us (2026-12-12: «مش كل زبون بيبعث ترد عليه نفس الاشي … بتفتح برنامج نيون كلاينت
+// وبتقارن الاسم والرقم … اذا مفتوح له بروجكت عندنا ما بترد عليه زي كأنه زبون جديد») -----
+// The platform's projects (GET /api/desk/projects), read every 10 minutes. Empty when the platform cannot be reached:
+// then only the conversation itself tells an existing client apart, as before.
+let portalProjects = [];
+async function refreshProjects() {
+  if (!process.env.DESK_SECRET) return;
+  try {
+    const r = await fetch(PORTAL_URL + '/api/desk/projects', { headers: { Authorization: 'Bearer ' + process.env.DESK_SECRET }, signal: AbortSignal.timeout(20000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !Array.isArray(j.projects)) throw new Error(j.error || 'المنصة ردت ' + r.status);
+    portalProjects = j.projects;
+  } catch (e) { console.log(new Date().toISOString(), 'projects read failed:', e.message); }
+}
+setTimeout(() => refreshProjects(), 15 * 1000);
+setInterval(() => refreshProjects(), 10 * 60 * 1000);
+const phoneKeyOf = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 8 ? d.slice(-9) : null; };
+// words that say nothing about who someone is: titles, «ابو», kinds of place, and first names too common to match on
+const NAME_NOISE = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'eng', 'engineer', 'doctor', 'abu', 'abou', 'um', 'umm', 'al', 'el', 'دكتور', 'الدكتور', 'دكتوره', 'السيد', 'السيده',
+  'المهندس', 'المهندسه', 'مهندس', 'مهندسه', 'استاذ', 'الاستاذ', 'ابو', 'ام', 'بن', 'villa', 'فيلا', 'مشروع', 'office', 'مكتب', 'saloon', 'salon', 'صالون', 'cafe', 'كافيه',
+  'apartment', 'شقه', 'interior', 'design', 'room', 'محمد', 'احمد', 'mohammad', 'mohammed', 'muhammad', 'ahmad', 'ahmed', 'علي', 'ali', 'عمر', 'omar', 'محمود', 'mahmoud']);
+const nameTokens = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((t) => t.length >= 3 && !NAME_NOISE.has(t));
+/** the project this chat belongs to: by its phone number (sure), else by a shared name (only a hint, Claude checks it against the chat) */
+function projectFor(c) {
+  if (!portalProjects.length || isGroup(c.jid)) return null;
+  const key = phoneKeyOf(displayPhone(c));
+  const byPhone = key && portalProjects.find((p) => p.phoneKey === key);
+  if (byPhone) return { project: byPhone, how: 'phone' };
+  const mine = new Set(nameTokens(c.name));
+  const byName = mine.size ? portalProjects.filter((p) => nameTokens(p.clientName).some((t) => mine.has(t))) : [];
+  return byName.length === 1 ? { project: byName[0], how: 'name' } : null;
+}
+/** we sent him his project page (clients.neonjo.com/p/…): only a client with a project gets one */
+const sentProjectLink = (c) => c.messages.some((m) => m.fromMe && /clients\.neonjo\.com\/p\//i.test(m.text || ''));
+/** already working with us: his phone is on a project, we sent him his project page, the chat analysis or a reply recognised him from the conversation */
+const isExistingClient = (c) => !!c.existingClient || projectFor(c)?.how === 'phone' || sentProjectLink(c) || !!curIns(c)?.existing;
+function projectLines(p) {
+  const b = p.board || {};
+  return [
+    `Project «${p.name}»${p.projectType ? ', ' + p.projectType : ''}${p.location ? ', ' + p.location : ''}${p.area ? ', ' + p.area : ''}; opened ${String(p.createdAt || '').slice(0, 10)}${p.pipelineStatus === 'COMPLETED' || p.pipelineStatus === 'ARCHIVED' ? ', marked finished' : ''}.`,
+    `Our task board for it: ${b.done || 0} of ${b.total || 0} steps done${b.doneSteps?.length ? ` (done: ${b.doneSteps.join(', ')})` : ''}${b.inProgress?.length ? `; being worked on now: ${b.inProgress.join(', ')}` : ''}${b.next ? `; next step: ${b.next}` : ''}. The board is updated by hand and can lag behind the real work.`,
+    `On his project page: ${p.renders || 0} pictures, ${p.drawings || 0} drawings, ${p.documents || 0} documents.${p.nextVisit ? ` Next visit written down: ${new Date(p.nextVisit).toLocaleString('ar-u-nu-latn', { timeZone: 'Asia/Amman', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}.` : ''}`,
+  ].join('\n');
+}
+/** what Claude is told about this client's project, if anything */
+function projectNote(c) {
+  const m = projectFor(c);
+  const known = c.existingClient ? `Earlier in this chat he was recognised as a client already working with us${c.existingClient.project ? ` (project: ${c.existingClient.project})` : ''}; that still holds even if those messages are no longer shown.\n`
+    : sentProjectLink(c) ? 'We already sent him his own project page (a clients.neonjo.com/p/… link), so he is a client already working with us.\n'
+    : curIns(c)?.existing ? 'Our review of this chat found he already works with us; check it against the conversation.\n' : '';
+  if (m?.how === 'phone') return `<neon_project match="phone">\n${known}His phone number is on this project in our platform, so he IS a client already working with us:\n${projectLines(m.project)}\n</neon_project>\n\n`;
+  if (m?.how === 'name') return `<neon_project match="name_only">\n${known}A project in our platform has a client with a similar name. That alone proves nothing (names repeat): treat it as his only if the conversation itself shows he already works with us.\n${projectLines(m.project)}\n</neon_project>\n\n`;
+  return known ? `<neon_project>\n${known}</neon_project>\n\n` : '';
+}
+/** the client's messages since our last one, as one line */
+function clientSaid(c) {
+  const since = c.messages.slice(c.messages.map((m) => !!m.fromMe).lastIndexOf(true) + 1).filter((m) => !m.fromMe);
+  return since.map((m) => String(m.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ').slice(0, 500);
+}
+
+/** the bot left a client to the team: post it to the team groups straight away (once per client message).
+ *  opts.note: what he wants (for a client already working with us); opts.replied: the bot already told him we will get back to him; opts.said: his words (taken before our reply) */
+async function notifyWaiting(c, reason, opts = {}) {
   if (!sock || state.status !== 'open') return;
   const last = c.messages.filter((m) => !m.fromMe).at(-1);
   if (!last || (c.teamAsked && c.teamAsked === last.id)) return;
   c.teamAsked = last.id; saveSoon();
-  const since = c.messages.slice(c.messages.map((m) => !!m.fromMe).lastIndexOf(true) + 1).filter((m) => !m.fromMe);
-  const said = since.map((m) => String(m.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ').slice(0, 500);
+  const said = opts.said ?? clientSaid(c);
   const sm = summary(c);
-  const text = ['❓ *زبون بستنى رد*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null,
-    said ? `رسالته: «${said}»` : null, reason ? `ليش ما ردّيت: ${reason}` : null, 'حدا من الفريق يرد عليه هلأ.'].filter(Boolean).join('\n');
+  const existing = isExistingClient(c);
+  const proj = existing ? (projectFor(c)?.how === 'phone' ? projectFor(c).project : null) : null;
+  const projName = proj?.name || c.existingClient?.project || '';
+  const b = proj?.board;
+  const text = existing
+    ? ['🔁 *زبون شغال معنا، بستنى رد منكم*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null, projName ? `المشروع: ${projName}` : null,
+      b ? `على البورد: ${b.done}/${b.total} خلصت${b.inProgress?.length ? ` · شغالين على: ${b.inProgress.join('، ')}` : ''}${b.next ? ` · اللي بعدها: ${b.next}` : ''}` : null,
+      said ? `رسالته: «${said}»` : null, opts.note || reason ? `شو بدو: ${opts.note || reason}` : null,
+      opts.replied ? 'ردّيت عليه إنّا بنشيك وبنرجعله. حدا من الفريق يرد عليه بالتفاصيل.' : 'ما ردّيت عليه. حدا من الفريق يرد عليه هلأ.'].filter(Boolean).join('\n')
+    : ['❓ *زبون بستنى رد*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null,
+      said ? `رسالته: «${said}»` : null, reason ? `ليش ما ردّيت: ${reason}` : null, 'حدا من الفريق يرد عليه هلأ.'].filter(Boolean).join('\n');
   await postApptText(text);
 }
 /** needsYou + the team groups are told at once */
-function askTeam(c, reason) {
+function askTeam(c, reason, opts = {}) {
   console.log(new Date().toISOString(), 'auto: left to the team, groups told', c.name || c.jid, '-', reason);
-  notifyWaiting(c, reason).catch((e) => console.log('waiting post failed:', e.message));
+  notifyWaiting(c, reason, opts).catch((e) => console.log('waiting post failed:', e.message));
   return needsYou(c, reason);
 }
 function needsYou(c, reason) {
@@ -1396,8 +1473,8 @@ async function runAuto(jid) {
       : `You last suggested a visit/appointment ${mine.length - 1 - lastPitch} of your messages ago (0 = your latest message). Do not suggest it again unless at least 3 of your messages have passed since, or the client brings it up.`;
     const myAppt = upcomingAppts().find((a) => a.jid === jid);
     const bookedNote = myAppt ? `<booked>This client already has a booked appointment: ${slotLabel(myAppt.start)}. It is fixed; you never change it.</booked>\n\n` : '';
-    const input = `Today is ${today} (Jordan time).\n${pitchNote}\n\n${bookedNote}${scheduleForClaude()}\n\n<business_info>\n${businessForClaude() || '(none provided)'}\n</business_info>\n\n${ownerExamplesFor(c)}\n\n` +
-      `<client name="${(c.name || '').replace(/"/g, '')}">\n<conversation>\n${transcript(c, 30) || '(empty)'}\n</conversation>\n</client>\n\nDecide and write the reply now.`;
+    const input = `Today is ${today} (Jordan time).\n${pitchNote}\n\n${bookedNote}${scheduleForClaude()}\n\n<business_info>\n${businessForClaude() || '(none provided)'}\n</business_info>\n\n${ownerExamplesFor(c)}\n\n${projectNote(c)}` +
+      `<client name="${(c.name || '').replace(/"/g, '')}">\n<conversation>\n${transcript(c, MAX_MSGS, 700) || '(empty)'}\n</conversation>\n</client>\n\nDecide and write the reply now.`;
     const sys = SYSTEM_PROMPT + AUTO_RULES + (force ? FORCE_RULE : '');
     const recent = c.messages.slice(-30);
     const images = picsOf(recent, clientWho, isoWhen);
@@ -1425,6 +1502,16 @@ async function runAuto(jid) {
       .map((s) => String(s || '').trim()).filter(Boolean)).slice(0, 6);
     for (let i = 0; i < parts.length; i++) if (!/^https?:\/\//.test(parts[i])) parts[i] = parts[i].replace(/(?<!\.)\.\s*$/, '').trim();
     const text = parts.join('\n');
+    // a client already working with us: remembered on the chat (no call cards, no follow-ups), and what he needs goes to the team
+    const saidBefore = clientSaid(c);
+    if (out.existing_client) {
+      const proj = String(out.existing_project || '').trim().replace(/^(true|false)$/i, '').slice(0, 120);
+      if (!c.existingClient || (proj && c.existingClient.project !== proj)) {
+        c.existingClient = { ts: nowS(), project: proj || c.existingClient?.project || '' }; saveSoon();
+        console.log(new Date().toISOString(), 'auto: existing client', c.name || jid, '-', proj);
+      }
+    }
+    const teamNote = out.existing_client ? String(out.team_note || '').trim().replace(/^(true|false)$/i, '') : '';
     if (out.asks_if_bot && !out.critical) {
       console.log(new Date().toISOString(), 'auto: client asks if it is a bot, team told', c.name || jid);
       await notifyBotAsk(c).catch((e) => console.log('bot-question post failed:', e.message));
@@ -1442,7 +1529,7 @@ async function runAuto(jid) {
       if (!text) return; // nothing calming to send: owner handles it
     } else if (!out.reply && out.nothing_to_answer && !force) {
       console.log(new Date().toISOString(), 'auto: nothing to answer', c.name || jid); if (c.needsYou) { delete c.needsYou; saveSoon(); broadcast('chat', summary(c)); } return;
-    } else if (!text || (!out.reply && !force)) { console.log(new Date().toISOString(), 'auto: skipped', c.name || jid, '-', out.reason); return out.not_client ? needsYou(c, out.reason) : askTeam(c, out.reason); }
+    } else if (!text || (!out.reply && !force)) { console.log(new Date().toISOString(), 'auto: skipped', c.name || jid, '-', out.reason); return out.not_client ? needsYou(c, out.reason) : askTeam(c, out.reason, { note: teamNote }); }
     if (/\[[^\]]{1,40}\]/.test(text)) return askTeam(c, 'الرد يحتاج معلومة غير موجودة في معلومات الشركة');
     // owner's rule: never talk about money in automatic replies
     if (PAYMENT_RE.test(text)) { console.log(new Date().toISOString(), 'auto: blocked (payment)', c.name || jid); return askTeam(c, 'الرد يتكلم عن الدفع، والرد التلقائي لا يتكلم عن طرق الدفع'); }
@@ -1508,6 +1595,11 @@ async function runAuto(jid) {
       }
     } finally { autoSending.delete(jid); stopTyping(jid); }
     delete c.needsYou;
+    if (teamNote) {
+      console.log(new Date().toISOString(), 'auto: existing client needs the team, groups told', c.name || jid, '-', teamNote);
+      notifyWaiting(c, teamNote, { note: teamNote, replied: true, said: saidBefore }).catch((e) => console.log('waiting post failed:', e.message));
+      c.needsYou = { ts: nowS(), reason: 'زبون شغال معنا: ' + teamNote };
+    }
     if (out.cancel_appointment) {
       const hadSlot = upcomingAppts().find((a) => a.jid === jid);
       if (hadSlot) { appts = appts.filter((a) => a.id !== hadSlot.id); saveAppts(); broadcast('appointments', upcomingAppts()); }
@@ -1758,7 +1850,7 @@ function isCurrent(ins, c) {
   return true;
 }
 /** current AND written in the configured summary language */
-const INSIGHT_V = 4; // bump when the analysis gains fields, so old results are redone (3: product, 4: call card)
+const INSIGHT_V = 5; // bump when the analysis gains fields, so old results are redone (3: product, 4: call card, 5: existing client)
 const isFresh = (ins, c) => isCurrent(ins, c) && (ins.lang || "English") === SUMMARY_LANG && ins.v === INSIGHT_V;
 
 const ANALYSIS_SYSTEM = `You are a senior sales manager with 30 years of experience helping a business owner triage their WhatsApp client chats. Judge each chat the way an expert closer would: who is a real opportunity and what move gets them to a visit.
@@ -1768,7 +1860,7 @@ For each chat decide the category:
 - "pending": the business replied less than ~24h ago and the ball is in the client's court; nothing to do yet.
 - "done": concluded, nothing needed, or not a real client conversation (personal, spam, automated).
 priority: "high" for orders, complaints, ready-to-buy clients or long waits; "low" for trivial ones; otherwise "normal".
-call: true when a phone call is the best next step to book a visit or meeting: the client showed real interest (asked about prices, details, timing, location, a visit or a meeting), asked to be called, shared their number, or agreed in principle to meet but no time is fixed yet. false for concluded, uninterested, spam, automated or personal chats, and when a visit is already booked with a fixed time.
+call: true when a phone call is the best next step to book a visit or meeting: the client showed real interest (asked about prices, details, timing, location, a visit or a meeting), asked to be called, shared their number, or agreed in principle to meet but no time is fixed yet. false for concluded, uninterested, spam, automated or personal chats, when a visit is already booked with a fixed time, and for a client who ALREADY works with us (read the whole chat: he paid, we visited or measured, we sent him designs, renders, drawings or his project link, or we are working on his project): he is not a new client to phone, even when he asks for an update.
 product: which of the company's lines the client is about: "design" (interior or exterior design, decor, renovation, supervision or execution of a space), "tablemind" (TableMind: digital menu / QR menu / table ordering for restaurants and cafes), "nexora" (Nexora: point-of-sale / cashier / POS / invoicing / inventory system for shops and restaurants), "other" (other software, websites, jobs, anything else or unclear).
 asked, intent, talk and call_when are a call card for a teammate who will phone or message the client and has NOT read the chat, so be concrete and practical:
 - asked: what the client asked for or told us so far (area, location, project type, prices already quoted, times mentioned).
@@ -1790,6 +1882,7 @@ const ITEM_PROPS = {
   intent: { type: 'string', description: 'how serious they are and what matters most to them, 1 short sentence' },
   talk: { type: 'array', items: { type: 'string' }, description: '2-4 short points: exactly what the teammate should say, in order' },
   call_when: { type: 'string', enum: ['now', 'today', 'tomorrow'] },
+  existing_client: { type: 'boolean', description: 'true if the client ALREADY works with us: he paid or signed, we visited or measured, we sent him designs, renders, drawings or his project link, or we are working on his project' },
   call: { type: 'boolean', description: 'true if the owner should phone this client now to book a visit / appointment' },
   call_reason: { type: 'string', description: 'why a call now, one short sentence; empty string if call is false' },
 };
@@ -1816,7 +1909,7 @@ function storeInsight(c, r, detail) {
   insights[c.jid] = {
     lastId: lastId(c), lang: SUMMARY_LANG, analyzedAt: nowS(), category: r.category, priority: r.priority,
     topic: r.topic, summary: r.summary, nextStep: r.next_step, product: r.product || 'other',
-    call: !!r.call, callReason: r.call ? (r.call_reason || '') : '', v: INSIGHT_V,
+    call: !!r.call && !r.existing_client, callReason: r.call && !r.existing_client ? (r.call_reason || '') : '', existing: !!r.existing_client, v: INSIGHT_V,
     asked: r.asked || '', intent: r.intent || '', talk: Array.isArray(r.talk) ? r.talk.filter(Boolean).slice(0, 5) : [], callWhen: r.call_when || 'today',
     // keep earlier bullet points only if they are for the same message and in the current language
     detail: detail ?? (prev?.lastId === lastId(c) && prev.detailLang === SUMMARY_LANG ? prev.detail : undefined),
@@ -1824,7 +1917,7 @@ function storeInsight(c, r, detail) {
   };
 }
 
-async function analyzeBatch(batch, msgs = 15, chars = 300) {
+async function analyzeBatch(batch, msgs = 30, chars = 300) { // 30 (was 15): enough of the chat to tell a client already working with us
   const ids = new Map(batch.map((c, i) => ['C' + (i + 1), c]));
   const input = `Now: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC\n` +
     `<business_info>\n${businessForClaude() || "(none provided)"}\n</business_info>\n\n` +
@@ -2040,7 +2133,7 @@ function scheduleWatch(c) {
 async function watchChat(jid) {
   const c = chats.get(jid);
   if (!c || !c.messages.length || c.job) return;
-  if (!isFresh(insights[jid], c)) { await analyzeBatch([c], 40, 600); saveInsights(); broadcast('chat', summary(c)); }
+  if (!isFresh(insights[jid], c)) { await analyzeBatch([c], 150, 500); saveInsights(); broadcast('chat', summary(c)); } // the whole chat: an old client asking for an update is not a new one
   await maybeAlertCall(c);
 }
 /** inside the team's day (2 h either side of opening hours) — no group posts at night */
@@ -2052,7 +2145,8 @@ function teamAwake() {
 async function maybeAlertCall(c) {
   const ins = curIns(c);
   if (!ins) return;
-  const wants = ins.call && ins.category !== 'done' && !c.job && !callAnswered(c) && !(c.critical && nowS() - c.critical.ts < 3 * DAY);
+  // a client already working with us is never carded as a new client to phone (2026-12-12): what he needs reaches the group from the reply
+  const wants = ins.call && ins.category !== 'done' && !c.job && !callAnswered(c) && !(c.critical && nowS() - c.critical.ts < 3 * DAY) && !isExistingClient(c);
   if (!wants) { if (c.callAlert) { delete c.callAlert; saveSoon(); } return; } // handled, booked or lost: a new card if it comes back
   if (c.callAlert || !sock || state.status !== 'open' || !teamAwake()) return; // told already, or the morning reminder will
   const text = [`📞 *زبون لازم تحكوا معه يا جماعة* · ${PRODUCT_LABEL[ins.product] || ''}`, WHEN_LABEL[ins.callWhen] || WHEN_LABEL.today, '', clientCard(c)].join('\n');
@@ -2072,9 +2166,13 @@ async function morningDigest() {
   settings.digestDay = today; saveSettings();
   await runBrief().catch((e) => console.log('digest brief failed:', e.message));
   for (const c of briefScope()) { const ins = curIns(c); if (c.callAlert && ins && !ins.call) delete c.callAlert; }
-  const list = briefScope().filter((c) => { const ins = curIns(c); return ins?.call && ins.category !== 'done' && !c.job && !callAnswered(c) && !(c.critical && nowS() - c.critical.ts < 3 * DAY); }).sort(byPriority);
+  const list = briefScope().filter((c) => { const ins = curIns(c); return ins?.call && ins.category !== 'done' && !c.job && !callAnswered(c) && !(c.critical && nowS() - c.critical.ts < 3 * DAY) && !isExistingClient(c); }).sort(byPriority);
   const todays = upcomingAppts().filter((a) => a.start.slice(0, 10) === today);
-  if (!list.length && !todays.length) { saveSoon(); return; }
+  // clients already working with us whose latest message still needs the team (2026-12-12). Only the last two days:
+  // an older one would read as «nobody answered him», which is not this post's to say (see the group-posts rule)
+  const lastInTs = (c) => { for (let i = c.messages.length - 1; i >= 0; i--) if (!c.messages[i].fromMe) return c.messages[i].ts; return 0; };
+  const existingWaiting = briefScope().filter((c) => curIns(c)?.category === 'waiting' && isExistingClient(c) && nowS() - lastInTs(c) < 2 * DAY).sort(byPriority);
+  if (!list.length && !todays.length && !existingWaiting.length) { saveSoon(); return; }
   const due = list.filter((c) => c.callAlert && c.callAlert.when === 'tomorrow' && c.callAlert.day < today);
   const fresh = list.filter((c) => !c.callAlert);
   const asked = list.filter((c) => c.callAlert && !due.includes(c));
@@ -2083,7 +2181,8 @@ async function morningDigest() {
   if (due.length) { blocks.push('⏰ *قلنا نحكي معهم اليوم:*'); due.forEach((c, i) => blocks.push(clientCard(c, i + 1))); }
   if (fresh.length) { blocks.push('📞 *زبائن جدد لازم تحكوا معهم:*'); fresh.forEach((c, i) => blocks.push(clientCard(c, i + 1))); }
   if (asked.length) blocks.push('❓ *حدا حكى مع هدول؟* إذا لأ، احكوا معهم اليوم (الكرت تبعهم انبعت قبل):\n' + asked.map((c, i) => shortLine(c, i + 1)).join('\n'));
-  const { sentTo } = await postToGroups(pack(list.length ? '☀️ *صباح الخير يا جماعة · مواعيد ومكالمات اليوم*' : '☀️ *صباح الخير يا جماعة · مواعيد اليوم*', blocks));
+  if (existingWaiting.length) blocks.push('🔁 *زبائن شغالين معنا، بدهم رد منكم:*\n' + existingWaiting.map((c, i) => `${i + 1}. ${nameAndPhone(c)}${curIns(c)?.summary ? '\n    ' + curIns(c).summary : ''}`).join('\n'));
+  const { sentTo } = await postToGroups(pack(list.length ? '☀️ *صباح الخير يا جماعة · مواعيد ومكالمات اليوم*' : todays.length ? '☀️ *صباح الخير يا جماعة · مواعيد اليوم*' : '☀️ *صباح الخير يا جماعة*', blocks));
   if (sentTo.length) for (const c of list) c.callAlert = { ts: nowS(), day: today, when: 'today' };
   saveSoon();
   // the clients carded for the first time this morning (posted overnight would have been at night) get their call job too
@@ -2193,10 +2292,10 @@ async function runFollowUps() {
       if (autoBusy.has(c.jid)) continue;
       staff ||= await staffIds();
       const ids = [c.jid, c.alt].filter(Boolean).map((v) => String(v).split(':')[0].split('@')[0]);
-      if (ids.some((v) => staff.has(v)) || isManagerPhone(displayPhone(c))) { c.followUpFor = f.last.id; saveSoon(); continue; }
+      if (ids.some((v) => staff.has(v)) || isManagerPhone(displayPhone(c)) || isExistingClient(c)) { c.followUpFor = f.last.id; saveSoon(); continue; } // staff, the manager, a client already working with us
       const today = new Date().toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Amman' });
       const input = 'Today is ' + today + ' (Jordan time). The client last wrote ' + f.days + ' days ago' + (f.defer ? '; the line where they asked for time: «' + f.defer.text.slice(0, 300) + '»' : ' and did not answer our last message') + '.\n\n<business_info>\n' + (businessForClaude() || '(none provided)') + '\n</business_info>\n\n' +
-        '<client name="' + (c.name || '').replace(/"/g, '') + '">\n<conversation>\n' + (transcript(c, 40) || '(empty)') + '\n</conversation>\n</client>\n\nDecide now.';
+        '<client name="' + (c.name || '').replace(/"/g, '') + '">\n<conversation>\n' + (transcript(c, 150, 500) || '(empty)') + '\n</conversation>\n</client>\n\nDecide now.';
       let out;
       try { out = await runClaude({ system: SYSTEM_PROMPT + (f.defer ? FOLLOW_RULES : REVIVE_RULES), input, schema: FOLLOW_SCHEMA, timeoutMs: 120000, images: picsOf(c.messages.slice(-40), clientWho, isoWhen) }); }
       catch (e) { console.log(new Date().toISOString(), 'follow-up: claude failed', c.name || c.jid, e.message); c.followUpTries = (c.followUpTries || 0) + 1; if (c.followUpTries >= 3) c.followUpFor = f.last.id; saveSoon(); break; }
