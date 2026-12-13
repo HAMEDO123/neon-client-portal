@@ -1014,6 +1014,7 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - Website link: when you give our website, put the link ALONE in its own message (just the link, nothing else), right after a short message that introduces it, for example «هاد جزء من شغلنا، بتشوفه هون» then «https://clients.neonjo.com/work», then «وهاد موقعنا الرسمي إذا حابب تتعرف علينا أكثر» then «https://neonjo.com». Our portfolio page shows only PART of our work, not all of it: always say so briefly («جزء من شغلنا» / «نماذج من شغلنا»), never «كل أعمالنا». Never put the link inside a sentence.
 - Short follow-up questions («على الفيس؟»، «وين؟»، «كم؟»، «بس هيك؟») continue the topic of the last few messages: read them as a question about what WE just said or what the client just asked. Example: after we say our work is on our website, «على الفيس؟» means "is your work on Facebook too?", not something about his own plans. If the business info lists no such page, just say part of our work is on our portfolio page and give the link; never say whether we have or do not have a page there. Do not twist the question into another topic.
 - Once you asked the client for something (a photo, the area, a link) or he said he will send it («ثواني ابعثلك إياه»), do not ask for it, mention it or remind him of it again until it arrives: answer only his new question, and in that case the reply may end without a question (this overrides the "every reply ends with a question" rule).
+- When the client said he will send the plan, the drawings or the layout («بكرا ببعتلكم المخطط»), the plan answers the area, the rooms and the dimensions: do NOT ask him for the area (interior, exterior or total), the number of rooms or any dimension, now or later, until the plan arrives and you read it. Only answer what he says, and when he tells you something small (e.g. that he wants interior and exterior) just acknowledge it briefly («تمام، أول ما يوصلنا المخطط بنحسبلك السعر للداخلي والخارجي») with no question.
 - Never repeat a message or sentence you already sent in this conversation. If you need to make the same point again, say it in clearly different words and structure.
 - Otherwise reply=true.
 - To thank someone for his interest say «شكراً على اهتمامك» / «شكراً لاهتمامك». «يعطيك العافية» is only a greeting or thanks for effort: never «يعطيك العافية على اهتمامك».
@@ -1351,6 +1352,16 @@ function dropVisitOnly(parts) {
 /** every client, every reply (the owner, 2026-12-13: «دير بالك يحكي للزبون ما بنشتغل برا المنطقة، هاي غلط»):
  *  a sentence saying we do not work in his place, only serve Jordan or some areas, or that it is far, is dropped */
 const NO_AREA_RE = /(ما بنشتغل|ما منشتغل|ما بنخدم|ما منخدم|ما بنغطي|ما منغطي|ما بنوصل|ما منوصل|ما بنقدر نيجي|ما منقدر نيجي|بنخدم داخل|منخدم داخل|نخدم داخل|نشتغل داخل|بنشتغل بس|منشتغل بس|بس داخل|فقط داخل|داخل الأردن|داخل الاردن|برا الأردن|برا الاردن|خارج الأردن|خارج الاردن|برا مناطق|برّا مناطق|خارج مناطق|مناطق زيار|مناطق شغل|مناطقنا|بعيد علينا|بعيدة علينا|بعيدة عنا|بعيد عنا)/;
+/** the client says he will send the plan / drawings */
+const PLAN_PROMISE_RE = /(?<![اي])(ب?ب[عي]?[تث]ل?[كه]?|بر[سص]ل|ببعث|بنزل|برفع|ببعت).{0,25}(مخطط|المخطط|خريطة|الخريطة|الكروكي|plan)|(مخطط|المخطط|المخططات|الخريطة).{0,20}(ببعت|ببعث|بعتلك|بعثلك|ابعتلك|ابعثلك|برسل|بكرا|بكرة|بعدين)/i;
+/** a sentence asking the client for the area, the rooms or dimensions */
+const AREA_ASK_RE = /(المساح|مساحة|كم متر|الأمتار|بالأمتار|بالمتر|كم غرف|عدد الغرف|الأبعاد|القياسات).*[؟?]|(تعرفي|تعرفني|احكيلي|احكيلنا|خبرني|خبريني|قلي|قوليلي).{0,30}(المساح|مساحة|متر|الأمتار|الغرف|الأبعاد)/;
+/** he said he will send the plan, and no file came from him after that */
+function planPromisedIn(c) {
+  const lastFileAt = Math.max(0, ...c.messages.filter((m) => !m.fromMe && (m.img || m.pdf)).map((m) => m.ts || 0));
+  return c.messages.some((m) => !m.fromMe && (m.ts || 0) > lastFileAt && PLAN_PROMISE_RE.test(m.text || ''));
+}
+const PROMISE_HINT = 'IMPORTANT: the client said he will send the plan (it has not arrived yet). The plan gives us the area, so do NOT ask him for the area (interior, exterior or total), the rooms or any dimension. Just answer what he said, briefly, with no question (e.g. «تمام، أول ما يوصلنا المخطط بنحسبلك السعر للداخلي والخارجي»).';
 function dropNoArea(parts) {
   return parts.map((p) => /^https?:\/\//.test(p) ? p : p.split(/(?<=[.!؟?])\s+/).filter((x) => !NO_AREA_RE.test(x)).join(' ').trim()).filter(Boolean);
 }
@@ -1508,7 +1519,9 @@ async function runAuto(jid) {
     const images = picsOf(recent, clientWho, isoWhen);
     const clientFile = recent.some((m) => !m.fromMe && (m.img || m.pdf));
     const tail = 'Decide and write the reply now.';
-    const askInput = clientFile ? input.slice(0, -tail.length) + PLAN_HINT + '\n\n' + tail : input;
+    const promised = planPromisedIn(c);
+    const hints = (clientFile ? PLAN_HINT + '\n\n' : '') + (promised ? PROMISE_HINT + '\n\n' : '');
+    const askInput = hints ? input.slice(0, -tail.length) + hints + tail : input;
     let out = await runClaude({ system: sys, input: askInput, schema: AUTO_SCHEMA, timeoutMs: 120000, images });
     // no repeats: if a part is (almost) the same as something we already sent, ask for a rephrase once
     const sentBefore = c.messages.filter((m) => m.fromMe).slice(-25).map((m) => m.text);
@@ -1607,6 +1620,14 @@ async function runAuto(jid) {
       console.log(new Date().toISOString(), 'auto: sentence saying we do not work in his area removed', c.name || jid);
       if (!areaFree.length) return askTeam(c, 'الرد كان بيحكيله إنّا ما بنشتغل بمنطقته، وما انبعت');
       parts.splice(0, parts.length, ...areaFree);
+    }
+    // he said he will send the plan and it has not come yet: no asking for the area or the rooms (the owner, 2026-12-13)
+    if (promised) {
+      const noAsk = parts.map((p) => /^https?:\/\//.test(p) ? p : p.split(/(?<=[.!؟?])\s+/).filter((x) => !AREA_ASK_RE.test(x)).join(' ').trim()).filter(Boolean);
+      if (noAsk.join('\n') !== parts.join('\n')) {
+        console.log(new Date().toISOString(), 'auto: plan promised, question about the area removed', c.name || jid);
+        parts.splice(0, parts.length, ...(noAsk.length ? noAsk : ['تمام، أول ما يوصلنا المخطط بنحسبلك السعر']));
+      }
     }
     const farSmall = farNow && !booked;
     // outside Jordan (the owner, 2026-12-13: «برا الأردن … ترتبش معاه زيارة، بس إننا بنشتغل له عادي»): never a visit, whatever the size
