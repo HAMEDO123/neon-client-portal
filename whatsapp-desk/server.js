@@ -957,7 +957,7 @@ const AUTO_SCHEMA = {
     reschedule_request: { type: 'string', description: 'if the client already has a booked appointment (see <booked>) and asks to change its day or time: short Arabic note of what he wants (e.g. «بدو يغيّره للسبت الساعة 4»); otherwise empty' },
     small_job: { type: 'boolean', description: 'true when the size is known and the job is small: one wall, a corner, one piece, or 15 m² or less in total' },
     small_job_visit: { type: 'string', description: 'if the job is small (one wall, a corner, one piece, or 15 m² or less in total) and the client asks for or agrees to a visit/meeting: short Arabic note of what he asked (e.g. «حائط 5 متر، بدو زيارة بكرا العصر»); otherwise empty' },
-    client_region: { type: 'string', enum: ['unknown', 'inside', 'outside'], description: 'where the project is, from the whole conversation (his words, or the area name next to a location he sent). inside ONLY for Amman, Zarqa (with Russeifa, Hashemiyya), Salt (with Fuheis, Mahis, Ain Al-Basha, Baqaa) and Madaba. outside for every other place: Irbid, Jerash, Ajloun, Mafraq, Karak, Tafileh, Maan, Aqaba, the Jordan Valley, the Dead Sea, any other country. unknown = he has not said where yet' },
+    client_region: { type: 'string', enum: ['unknown', 'inside', 'outside', 'abroad'], description: 'where the project is, from the whole conversation (his words, or the area name next to a location he sent). inside ONLY for Amman, Zarqa (with Russeifa, Hashemiyya), Salt (with Fuheis, Mahis, Ain Al-Basha, Baqaa) and Madaba. outside for every other place in Jordan: Irbid, Jerash, Ajloun, Mafraq, Karak, Tafileh, Maan, Aqaba, the Jordan Valley, the Dead Sea. abroad = outside Jordan (Kuwait, Saudi Arabia, the Emirates, Qatar, Iraq, Palestine, Europe, America…). unknown = he has not said where yet' },
     total_area: { type: 'number', description: 'the total m² of everything he wants designed (interior + exterior together), from his words or worked out from his plan; 0 while the area of any part he wants is not known yet' },
     far_note: { type: 'string', description: 'when client_region is outside and total_area is under 200: short Arabic note for the team: the place, the kind of project, the area and what he asked for (e.g. «إربد، شقة 150 متر داخلي، سأل عن موعد»); otherwise empty' },
     cancel_appointment: { type: 'boolean', description: 'true ONLY if the client insisted on cancelling a second time (after you tried to keep him) and your reply accepts the cancellation' },
@@ -1004,7 +1004,8 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - A booked appointment (see <booked>) is fixed: never change it yourself. If the client asks to move it to another day or time, do NOT agree to, offer or confirm any new time, and leave appointment and appointment_start empty. Just reply briefly that you will check the company's appointments and get back to him, for example «تمام، بشوف مواعيد الشركة وبرجعلك», and set reschedule_request. The team will contact him.
 - Small jobs: a single wall, a corner, one piece, or 15 m² or less in total. Carry on with the client completely normally (answer his questions, give the design price as usual) and NEVER say or hint that the job is too small or that we do not take small jobs. But do NOT offer, suggest or mention a visit or meeting yourself: this overrides every other instruction (in the business info too) to offer the free visit, so for a small job never write things like «بتحب نمرّ عليك» or «الزيارة مجانية»; end your reply with another easy question instead (for example whether he has a photo of the wall or the place, or what style he likes). If he asks for one or proposes a day or time, do NOT agree to, offer or confirm any time, and leave appointment and appointment_start empty: reply briefly that you will check the company's appointments, for example «تمام، خليني أشيّك على مواعيد الشركة», WITHOUT promising to get back to him (never «برجعلك», «بنرجعلك», «بنتواصل معك», «بخبرك»), and set small_job_visit. The team decides and contacts him. When the size is not known yet, this rule does not apply.
 - Never tell ANY client that we do not work in his area, city or country, that we only work in Jordan or in certain areas, that his place is far, or that a visit there is not possible: that is wrong, we work with him. This overrides the business info's line «نخدم داخل الأردن», which is for you only and is never said to a client. Wherever he is, answer him as usual.
-- Outside our areas: our areas are Amman (the whole governorate, with Naour, Jiza, Sahab, Dabouq, Marj Al-Hamam and the rest), Zarqa (the whole governorate, with Russeifa and Hashemiyya), Salt and around it (Fuheis, Mahis, Ain Al-Basha, Baqaa) and Madaba. Anywhere else (Irbid, Jerash, Ajloun, Mafraq, Karak, Tafileh, Maan, Aqaba, the Jordan Valley, the Dead Sea, or outside Jordan) is outside. Set client_region and total_area every time (total_area = interior + exterior of everything he wants designed; 0 while a part he wants has no area yet). When the place is outside AND the total area is known and under 200 m², reply=true as always (this is a normal client, never leave him unanswered and never treat it as a decision for the team) and follow the Small jobs rule exactly: carry on completely normally, give the design price as usual, NEVER say or hint that the place is far, outside our areas, or that the area is small, never offer or mention a visit yourself, never suggest he comes to our office instead, never say a visit there needs checking with the team, and if he asks for one or proposes a time, do not agree: «تمام، خليني أشيّك على مواعيد الشركة» without promising to get back to him, and set small_job_visit. Fill far_note. When the place is inside, or the total area is 200 m² or more, or either is not known yet, this rule does not apply: answer as usual. It never applies to a client who already works with us.
+- Outside Jordan (client_region=abroad): we work with him completely normally (price, questions, everything), but NEVER offer, suggest, agree to or book a visit or a meeting at his place, whatever its size, and leave appointment and appointment_start empty. If he asks how the measurements are taken or asks for a visit, ask him to send the plan with its dimensions (or the measurements) and photos of the place, without mentioning visits at all (not even «ما بنحتاج زيارة»). Never say that we do not visit abroad or that he is far: just carry on. Does not apply to a client who already works with us.
+- Outside our areas: our areas are Amman (the whole governorate, with Naour, Jiza, Sahab, Dabouq, Marj Al-Hamam and the rest), Zarqa (the whole governorate, with Russeifa and Hashemiyya), Salt and around it (Fuheis, Mahis, Ain Al-Basha, Baqaa) and Madaba. Anywhere else (Irbid, Jerash, Ajloun, Mafraq, Karak, Tafileh, Maan, Aqaba, the Jordan Valley, the Dead Sea, or outside Jordan) is outside. For a client outside Jordan the Outside Jordan rule above decides about visits (never the «مواعيد الشركة» line); the rest of this rule still applies to him. Set client_region and total_area every time (total_area = interior + exterior of everything he wants designed; 0 while a part he wants has no area yet). When the place is outside AND the total area is known and under 200 m², reply=true as always (this is a normal client, never leave him unanswered and never treat it as a decision for the team) and follow the Small jobs rule exactly: carry on completely normally, give the design price as usual, NEVER say or hint that the place is far, outside our areas, or that the area is small, never offer or mention a visit yourself, never suggest he comes to our office instead, never say a visit there needs checking with the team, and if he asks for one or proposes a time, do not agree: «تمام، خليني أشيّك على مواعيد الشركة» without promising to get back to him, and set small_job_visit. Fill far_note. When the place is inside, or the total area is 200 m² or more, or either is not known yet, this rule does not apply: answer as usual. It never applies to a client who already works with us.
 - Never lose a client easily. If the client wants to cancel an appointment or back out (especially over price), do NOT accept on the first request: empathize, ask what worries him, and convince him that what we offer is the best value for this price using the strengths in the business info, then suggest keeping the free, no-commitment visit. Accept a cancellation only if he insists again after that; then accept politely, leave the door open, and set cancel_appointment=true.
 - Angry, rude or insulting client (insults, «تافه»، «بكرهكم», no threats and no real complaint about our work): still reply=true. Stay calm and polite, do not argue, do not take it personally and never insult back; acknowledge briefly and generally (for example «حقك علينا إذا في إشي ضايقك»). Do not admit a mistake or apologize for a specific message of ours, and never call our earlier reply rude or wrong, unless it really was. Answer any real question in his messages (for example if he asks to see our work, give the website link). No sales push, no price and no visit in that reply. If he keeps insulting after your calm reply, a second calm reply is fine, then stop answering insults (reply=false, nothing_to_answer=true).
 - CRITICAL: if the client threatens violence or damage (for example «بكسرلك الشركة»), harasses, threatens legal action, or says anything dangerous or urgent, set critical=true (reason in Arabic) AND reply=true with a short calming message: stay calm and respectful, acknowledge how he feels, apologize for any inconvenience, and say the company management will contact him personally very soon. No sales talk, no prices, no appointment, no arguing, never threaten back.
@@ -1342,6 +1343,11 @@ const FAR_TALK_RE = /(بعيد|برا مناطق|برّا مناطق|خارج م
 function dropFarTalk(parts) {
   return parts.map((p) => /^https?:\/\//.test(p) ? p : p.split(/(?<=[.!؟?])\s+/).filter((x) => !FAR_TALK_RE.test(x)).join(' ').trim()).filter(Boolean);
 }
+/** outside Jordan: a visit, a meeting or a time is dropped, but asking for the plan and the measurements is kept */
+const VISIT_ONLY_RE = /(نمر|نمرّ|بنمر|منمر|نزور|زيارة|زيارتنا|الزيارة|نيجي|منيجي|بنيجي|تزورنا|تشرّفنا|تشرفنا|موعد|الساعة|بكرا|بكرة|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|السبت|الظهر|العصر|بوقت)/;
+function dropVisitOnly(parts) {
+  return parts.map((p) => /^https?:\/\//.test(p) ? p : p.split(/(?<=[.!؟?])\s+/).filter((x) => !VISIT_ONLY_RE.test(x)).join(' ').trim()).filter(Boolean);
+}
 /** every client, every reply (the owner, 2026-12-13: «دير بالك يحكي للزبون ما بنشتغل برا المنطقة، هاي غلط»):
  *  a sentence saying we do not work in his place, only serve Jordan or some areas, or that it is far, is dropped */
 const NO_AREA_RE = /(ما بنشتغل|ما منشتغل|ما بنخدم|ما منخدم|ما بنغطي|ما منغطي|ما بنوصل|ما منوصل|ما بنقدر نيجي|ما منقدر نيجي|بنخدم داخل|منخدم داخل|نخدم داخل|نشتغل داخل|بنشتغل بس|منشتغل بس|بس داخل|فقط داخل|داخل الأردن|داخل الاردن|برا الأردن|برا الاردن|خارج الأردن|خارج الاردن|برا مناطق|برّا مناطق|خارج مناطق|مناطق زيار|مناطق شغل|مناطقنا|بعيد علينا|بعيدة علينا|بعيدة عنا|بعيد عنا)/;
@@ -1522,6 +1528,13 @@ async function runAuto(jid) {
       out = await runClaude({ system: sys, schema: AUTO_SCHEMA, timeoutMs: 120000, images,
         input: askInput + `\n\nYour first answer said this, which is WRONG: we work with clients wherever they are, in every area and outside Jordan too. Never say or hint that we do not work in his place or that it is far. Write the reply again and answer him as usual:\n${noArea(out).map((r) => '- ' + r).join('\n')}` });
     }
+    // outside Jordan: no visit, meeting, call or time is arranged; asked to write it again once, then such sentences are dropped below
+    const abroadSaid = (o) => (o.client_region === 'abroad' || (!['inside', 'outside'].includes(o.client_region) && c.region?.where === 'abroad')) && !o.existing_client && !isExistingClient(c);
+    if (abroadSaid(out) && (String(out.appointment || '').trim() || (Array.isArray(out.messages) ? out.messages : []).some((p) => VISIT_ONLY_RE.test(p)))) {
+      console.log(new Date().toISOString(), 'auto: abroad, reply arranged a visit or a time, rewriting', c.name || jid);
+      out = await runClaude({ system: sys, schema: AUTO_SCHEMA, timeoutMs: 120000, images,
+        input: askInput + '\n\nThe client is outside Jordan: we work with him normally, but we never arrange a visit, a meeting, a call or any day or time with him. Write the reply again with no visit, meeting, call, day or time in it, and do not mention visits at all (not even that none is needed): answer his question, and if he asks about the measurements or a visit, ask him to send the plan with its dimensions and photos of the place. Leave appointment empty.' });
+    }
     // the situation may have changed while Claude was thinking
     const now = c.messages[c.messages.length - 1];
     if (!settings.autoReply || now.fromMe) return;
@@ -1542,10 +1555,10 @@ async function runAuto(jid) {
     }
     const teamNote = out.existing_client ? String(out.team_note || '').trim().replace(/^(true|false)$/i, '') : '';
     // where the project is and how big (2026-12-13): kept on the chat; a later reply only fills in what was not known yet
-    const region = ['inside', 'outside'].includes(out.client_region) ? out.client_region : '';
+    const region = ['inside', 'outside', 'abroad'].includes(out.client_region) ? out.client_region : '';
     const area = Number(out.total_area) > 0 ? Math.round(Number(out.total_area)) : 0;
     if (region || area) c.region = { where: region || c.region?.where || '', area: area || c.region?.area || 0, ts: nowS() };
-    const farNow = !out.existing_client && !isExistingClient(c) && c.region?.where === 'outside' && c.region.area > 0 && c.region.area < 200;
+    const farNow = !out.existing_client && !isExistingClient(c) && ['outside', 'abroad'].includes(c.region?.where) && c.region.area > 0 && c.region.area < 200;
     if (farNow) {
       const note = String(out.far_note || '').trim().replace(/^(true|false)$/i, '').slice(0, 200);
       if (!c.farSmall) console.log(new Date().toISOString(), 'auto: outside our areas and under 200 m² (kept for the 7 PM list)', c.name || jid, '-', note || c.region.area);
@@ -1596,8 +1609,18 @@ async function runAuto(jid) {
       parts.splice(0, parts.length, ...areaFree);
     }
     const farSmall = farNow && !booked;
+    // outside Jordan (the owner, 2026-12-13: «برا الأردن … ترتبش معاه زيارة، بس إننا بنشتغل له عادي»): never a visit, whatever the size
+    const abroad = !booked && c.region?.where === 'abroad' && !out.existing_client && !isExistingClient(c);
+    if (abroad) {
+      const kept = dropVisitOnly(parts);
+      if (kept.join('|') !== parts.join('|') || apptStart || out.appointment) console.log(new Date().toISOString(), 'auto: abroad, visit talk removed', c.name || jid);
+      if (!kept.length) kept.push('إذا عندك مخطط للمكان مع القياسات، ابعتلي إياه مع كم صورة'); // the rule's own answer, never silence
+      parts.splice(0, parts.length, ...kept);
+      apptStart = ''; out.appointment = ''; out.small_job_visit = '';
+      if (farSmall && VISIT_ASK_RE.test(saidBefore)) { c.farSmall.visitAsk = String(out.far_note || '').trim() || 'سأل عن زيارة'; c.farSmall.visitTs = nowS(); }
+    }
     // outside our areas under 200 m²: a visit he asks for counts even when the model did not mark it (seen in the dry run)
-    const farAsk = farSmall && VISIT_ASK_RE.test(saidBefore) ? (String(out.far_note || '').trim().replace(/^(true|false)$/i, '') || 'طلب موعد') : '';
+    const farAsk = farSmall && !abroad && VISIT_ASK_RE.test(saidBefore) ? (String(out.far_note || '').trim().replace(/^(true|false)$/i, '') || 'طلب موعد') : '';
     const smallAsk = !booked && (String(out.small_job_visit || '').trim().replace(/^(true|false)$/i, '') || farAsk);
     if (smallAsk && farSmall) {
       // outside our areas under 200 m²: his other questions are still answered, the visit gets the fixed line, nothing said about distance
@@ -1611,7 +1634,7 @@ async function runAuto(jid) {
       console.log(new Date().toISOString(), 'auto: small job visit answered with the fixed line', c.name || jid);
       parts.splice(0, parts.length, 'تمام، خليني أشيّك على مواعيد الشركة'); // no «برجعلك» promise (owner)
       apptStart = ''; out.appointment = '';
-    } else if ((out.small_job || farSmall) && !booked) {
+    } else if ((out.small_job || farSmall) && !booked && !abroad) {
       // a small job, or outside our areas under 200 m²: no visit is offered by the bot (sentences about a visit are dropped)
       const kept = farSmall ? dropFarTalk(dropVisitTalk(parts)) : dropVisitTalk(parts);
       if (kept.join('\n') !== parts.join('\n')) console.log(new Date().toISOString(), 'auto: small job, visit offer removed', c.name || jid);
