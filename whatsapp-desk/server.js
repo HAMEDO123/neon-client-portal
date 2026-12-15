@@ -536,6 +536,7 @@ function afterMessage(r, m, live) {
     }
     scheduleAuto(r.chat, r.entry);
     if (isGroup(r.chat.jid)) maybeTeamReply(r.chat, r.entry, m);
+    else schedulePlanWatch(r.chat);
   }
   if (live) scheduleWatch(r.chat); // re-judge the chat once it settles; may post a call card to the team group
   broadcast('message', { jid: r.chat.jid, entry: r.entry, chat: summary(r.chat), live });
@@ -1155,6 +1156,7 @@ function clientSaid(c) {
  *  opts.note: what he wants (for a client already working with us); opts.replied: the bot already told him we will get back to him; opts.said: his words (taken before our reply) */
 async function notifyWaiting(c, reason, opts = {}) {
   if (!sock || state.status !== 'open') return;
+  if (await planCheck(c)) return notifyPlanReply(c, { replied: opts.replied }); // about his plan: the 📐 post says it, not a second one
   const last = c.messages.filter((m) => !m.fromMe).at(-1);
   if (!last || (c.teamAsked && c.teamAsked === last.id)) return;
   c.teamAsked = last.id; saveSoon();
@@ -1173,6 +1175,55 @@ async function notifyWaiting(c, reason, opts = {}) {
       said ? `رسالته: «${said}»` : null, reason ? `ليش ما ردّيت: ${reason}` : null, 'حدا من الفريق يرد عليه هلأ.'].filter(Boolean).join('\n');
   await postApptText(text);
 }
+// ----- a client answers about his plan or drawings: straight to the team groups (the owner, 2026-12-15:
+// «دايما بس يرد عرسالة الها علاقه بمخططه عالقروب دايركت»), whether auto replies are on in his chat or not.
+// Only chats where we sent him a file, or a client already working with us; Claude decides whether his new messages are about it.
+const PLAN_SCHEMA = { type: 'object', required: ['about', 'note'], properties: {
+  about: { type: 'boolean', description: 'true when the client\'s NEW messages (after our last message before them) comment on, ask about or ask to change his plan, layout, drawings, design files, renders or 3D (a room, a size, a dimension, a missing detail, approval or rejection); false for greetings, thanks, prices, appointments or anything else' },
+  note: { type: 'string', description: 'when about: one short Arabic line for the team saying what he means (e.g. «بيقول مساحة الاستقبال بالمخطط مش محددة بالأبعاد»); otherwise empty' } } };
+const PLAN_SYSTEM = 'You read a WhatsApp chat between NEON (an interior design studio in Jordan) and a client, and decide only whether the client\'s newest messages are about his plan or drawings. Answer with the schema.';
+const planChecks = new Map(); // jid -> { id, p }
+const planTimers = new Map();
+const sentFileTo = (c) => c.messages.some((m) => m.fromMe && isFileText(m.text) && m.ts > nowS() - 90 * 86400);
+/** his messages that came after our last message before them (our auto replies sent since do not hide them) */
+function saidLatest(c) {
+  const lastIn = c.messages.map((m) => !m.fromMe).lastIndexOf(true);
+  if (lastIn < 0) return '';
+  const upTo = c.messages.slice(0, lastIn + 1);
+  return upTo.slice(upTo.map((m) => !!m.fromMe).lastIndexOf(true) + 1).map((m) => String(m.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ').slice(0, 500);
+}
+/** null, or { note, said } when his newest messages are about his plan; one Claude call per client message */
+function planCheck(c) {
+  const last = c.messages.filter((m) => !m.fromMe).at(-1);
+  if (!last || isGroup(c.jid) || c.jid === myJid() || !(sentFileTo(c) || isExistingClient(c))) return Promise.resolve(null);
+  const k = planChecks.get(c.jid);
+  if (k && k.id === last.id) return k.p;
+  const said = saidLatest(c);
+  const p = runClaude({ system: PLAN_SYSTEM, schema: PLAN_SCHEMA, timeoutMs: 90000,
+    input: `<conversation>\n${transcript(c, 40, 600)}\n</conversation>\n\nThe client's newest messages: «${said}»\nAre they about his plan or drawings?` })
+    .then((o) => (o?.about ? { note: String(o.note || '').trim(), said } : null))
+    .catch((e) => { console.log(new Date().toISOString(), 'plan check failed', c.name || c.jid, e.message); return null; });
+  planChecks.set(c.jid, { id: last.id, p });
+  return p;
+}
+async function notifyPlanReply(c, opts = {}) {
+  const r = await planCheck(c);
+  const last = c.messages.filter((m) => !m.fromMe).at(-1);
+  if (!r || !last || c.planPosted === last.id || !sock || state.status !== 'open') return;
+  c.planPosted = last.id; c.teamAsked = last.id; saveSoon();
+  const sm = summary(c);
+  const projName = (projectFor(c)?.how === 'phone' ? projectFor(c).project?.name : '') || c.existingClient?.project || '';
+  console.log(new Date().toISOString(), 'plan reply posted to the groups', c.name || c.jid, '-', r.note);
+  await postApptText(['📐 *زبون رد على المخطط*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null, projName ? `المشروع: ${projName}` : null,
+    r.said ? `رسالته: «${r.said}»` : null, r.note ? `يعني: ${r.note}` : null,
+    opts.replied ? 'ردّيت عليه إنّا بنشيك وبنرجعله. حدا من الفريق يرد عليه بالتفاصيل.' : 'حدا من الفريق يشوف المخطط ويرد عليه.'].filter(Boolean).join('\n'));
+}
+function schedulePlanWatch(c) {
+  if (isGroup(c.jid) || c.jid === myJid()) return;
+  clearTimeout(planTimers.get(c.jid));
+  planTimers.set(c.jid, setTimeout(() => { planTimers.delete(c.jid); notifyPlanReply(c).catch((e) => console.log('plan post failed:', e.message)); }, 60000));
+}
+
 /** needsYou + the team groups are told at once */
 function askTeam(c, reason, opts = {}) {
   console.log(new Date().toISOString(), 'auto: left to the team, groups told', c.name || c.jid, '-', reason);
@@ -2509,6 +2560,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': got.mime, 'Content-Length': fs.statSync(got.file).size, 'Cache-Control': 'private, max-age=3600',
         'Content-Disposition': 'inline; filename="' + got.name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '') + '"; filename*=UTF-8\'\'' + encodeURIComponent(got.name) });
       return fs.createReadStream(got.file).pipe(res);
+    }
+    if (action === '/planpost' && req.method === 'POST') { // by hand: post his last reply about the plan to the groups now
+      await notifyPlanReply(c);
+      return json(res, 200, { ok: true, posted: c.planPosted === c.messages.filter((x) => !x.fromMe).at(-1)?.id });
     }
     if (action === '/read' && req.method === 'POST') {
       c.unread = 0; delete c.voiceAt; saveSoon(); broadcast('chat', summary(c));
