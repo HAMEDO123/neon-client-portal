@@ -2,7 +2,7 @@ import { requireEmployee } from "@/lib/employee-session";
 import { requireTaskAssigner } from "@/lib/admin-guard";
 import { prisma } from "@/lib/db";
 import { getTimezone } from "@/lib/settings";
-import { todayKey, dayKeyToDate, dayKeyIn, formatTimeIn } from "@/lib/time";
+import { todayKey, dayKeyToDate, dayKeyIn, formatTimeIn, shiftDayKey } from "@/lib/time";
 import { allTasks } from "@/lib/employee-tasks";
 import { planForTasks } from "@/lib/stage-deadlines";
 import { isLate } from "@/lib/task-filters";
@@ -12,7 +12,7 @@ import { getMyReceipts } from "@/lib/payroll-queries";
 import { periodOf, periodLabel, RECEIPT_CAP } from "@/lib/payroll";
 import { getPreferences } from "@/lib/notifications/engine";
 import { deviceLabel } from "@/lib/devices";
-import { myAssignedTasks, myAssignedTask, assignedTasksForWeek, type AssignedTaskView } from "@/lib/assigned-tasks";
+import { myAssignedTasks, myAssignedTask, assignedTasksForWeek, tasksAssignedBy, type AssignedTaskView } from "@/lib/assigned-tasks";
 import { submissionsForAssignedTask } from "@/lib/submissions";
 import { openFollowUpForTask } from "@/lib/follow-up-queue";
 import { answerFollowUp } from "@/lib/actions/follow-up-actions";
@@ -297,12 +297,12 @@ export const reads: ReadRegistry = {
     if (staff.type === "EMPLOYEE") {
       return {
         weekStart: weekStartKey(today),
-        weekLabel: "Assigned by you today",
+        weekLabel: "Handed out by you",
         todayKey: today,
         readOnly: true,
-        // Hands work out and sees none of it (2026-11-19: "cant see the
-        // status of them just hands them").
-        tasks: [],
+        // Only the jobs this person handed out, never the manager's or the
+        // team's (2026-12-15), and read only.
+        tasks: await tasksAssignedBy(staff.id, shiftDayKey(today, -14)),
       };
     }
 

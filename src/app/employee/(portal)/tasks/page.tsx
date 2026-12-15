@@ -2,14 +2,15 @@ import Link from "next/link";
 import { ListChecks } from "lucide-react";
 import { requireEmployee } from "@/lib/employee-session";
 import { getTimezone } from "@/lib/settings";
-import { dayKeyIn } from "@/lib/time";
+import { dayKeyIn, shiftDayKey } from "@/lib/time";
 import { AssignedTaskCard } from "@/components/employee/assigned-task-card";
 import { AssignedTaskDetail } from "@/components/employee/assigned-task-detail";
 import { TaskListPane } from "@/components/employee/task-list-pane";
-import { myAssignedTasks, type AssignedTaskView } from "@/lib/assigned-tasks";
+import { myAssignedTasks, tasksAssignedBy, type AssignedTaskView } from "@/lib/assigned-tasks";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { AssignWork } from "@/components/tasks/assign-work";
+import { AssignedByMe } from "@/components/tasks/assigned-by-me";
 import { SiteVisits } from "@/components/tasks/site-visits";
 import { projectsForVisits, siteVisitsFor } from "@/lib/site-visit-queries";
 import { prisma } from "@/lib/db";
@@ -103,8 +104,10 @@ export default async function EmployeeTasksPage({
   if (assigning) {
     const today = dayKeyIn(timezone, new Date());
 
-    // Handing work out and nothing after it — not even where it stands
-    // (2026-11-19: "cant see the status of them just hands them").
+    // Handing work out, and seeing only the jobs this person handed out —
+    // never the manager's or anybody else's (2026-12-15, replacing 2026-11-19's
+    // "cant see the status of them just hands them").
+    const handedOut = await tasksAssignedBy(employee.id, shiftDayKey(today, -14));
     const team = await prisma.employee.findMany({
       where: { active: true, accessRole: "EMPLOYEE" },
       orderBy: [{ order: "asc" }, { name: "asc" }],
@@ -115,6 +118,7 @@ export default async function EmployeeTasksPage({
       <div className="flex flex-col gap-4">
         <ViewSwitch view="studio" canAssign canVisit={employee.canLogSiteVisits} />
         <AssignWork team={team} todayKey={today} />
+        <AssignedByMe tasks={handedOut} team={team} />
       </div>
     );
   }

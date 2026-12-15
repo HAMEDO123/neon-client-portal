@@ -111,23 +111,32 @@ describe("who handed it out is written down", () => {
   });
 });
 
-describe("what an assigner sees: nothing of the work after it is handed out", () => {
-  // 2026-11-19: "and also cant see the status of them just hands them".
-  it("on the website, the button and the briefing box, and no list", () => {
-    const page = read("src", "app", "employee", "(portal)", "tasks", "page.tsx");
-    assert.match(page, /<AssignWork team=\{team\} todayKey=\{today\} \/>/);
-    assert.doesNotMatch(page, /assignedByToday|assignedTasksForWeek/, "no jobs are read for it");
-
-    const screen = read("src", "components", "tasks", "assign-work.tsx");
-    assert.doesNotMatch(screen, /StateBadge|STATE_LABEL|AssignedTaskView/, "no job and no state is drawn");
-    assert.doesNotMatch(screen, /setAssignedTaskState|deleteAssignedTask|moveAssignedTask|onEdit/);
+describe("what an assigner sees: only the jobs they handed out, read only", () => {
+  // 2026-12-15: "just her tasks that she assign but not mine" — replacing
+  // 2026-11-19's "cant see the status of them just hands them".
+  it("the loader reads by who handed it out, never the whole week", () => {
+    const lib = read("src", "lib", "assigned-tasks.ts");
+    const body = sliceFrom(lib, "export async function tasksAssignedBy");
+    assert.match(body, /assignedById: employeeId/);
   });
 
-  it("in the phone app, an empty list marked read-only", () => {
+  it("on the website, the button, the briefing box and their own list", () => {
+    const page = read("src", "app", "employee", "(portal)", "tasks", "page.tsx");
+    assert.match(page, /<AssignWork team=\{team\} todayKey=\{today\} \/>/);
+    assert.match(page, /tasksAssignedBy\(employee\.id/);
+    assert.doesNotMatch(page, /assignedByToday|assignedTasksForWeek/, "never the team's week");
+
+    for (const file of ["assign-work.tsx", "assigned-by-me.tsx"]) {
+      const screen = read("src", "components", "tasks", file);
+      assert.doesNotMatch(screen, /setAssignedTaskState|deleteAssignedTask|moveAssignedTask|updateAssignedTask|onEdit/, file);
+    }
+  });
+
+  it("in the phone app, their own jobs marked read-only", () => {
     const registry = read("src", "lib", "mobile", "registry", "me.ts");
     const body = sliceFrom(registry, '"me/assign/week"');
     assert.match(body, /if \(staff\.type === "EMPLOYEE"\)/);
-    assert.match(body, /readOnly: true,[\s\S]*?tasks: \[\],/);
+    assert.match(body, /readOnly: true,[\s\S]*?tasks: await tasksAssignedBy\(staff\.id/);
     assert.doesNotMatch(registry, /assignedByToday/);
   });
 });

@@ -9,7 +9,8 @@ import { TaskBriefing } from "@/components/tasks/task-briefing";
 // that: one button for the manager's own form, and the box that turns a
 // spoken briefing into a list.
 //
-// Nothing about the work afterwards. From 2026-11-14 an assigner saw what
+// Nothing to change about the work afterwards (the read-only list of what this
+// person handed out is AssignedByMe, beside it, from 2026-12-15). From 2026-11-14 an assigner saw what
 // they handed out today and where each stood, and from 2026-11-15 could edit
 // it; on 2026-11-19 the owner took both back — "remove the ability of editing
 // the tasks for sally", then "and also cant see the status of them just hands

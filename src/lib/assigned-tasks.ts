@@ -134,3 +134,25 @@ export async function myAssignedTask(employeeId: string, id: string) {
 export function countMyOpenAssignedTasks(employeeId: string) {
   return prisma.assignedTask.count({ where: { employeeId, NOT: { state: "DONE" } } });
 }
+
+/**
+ * The jobs one employee handed out (`assignedById`), for their Assign view —
+ * never a job the manager handed out, and nobody else's (2026-12-15, the
+ * owner: Sally sees "just her tasks that she assign but not mine", with no
+ * access to the team's tasks). Read only: editing, moving, ticking and
+ * approving stay the manager's (`refuseAssigner`). Still open, or due on or
+ * after `sinceDayKey`.
+ */
+export async function tasksAssignedBy(employeeId: string, sinceDayKey: string) {
+  const rows = await prisma.assignedTask.findMany({
+    where: {
+      assignedById: employeeId,
+      OR: [{ NOT: { state: "DONE" } }, { endDay: { gte: dayKeyToDate(sinceDayKey) } }],
+    },
+    orderBy: [{ endDay: "desc" }, { createdAt: "desc" }],
+    take: 100,
+    select: view,
+  });
+
+  return rows.map(toView);
+}
