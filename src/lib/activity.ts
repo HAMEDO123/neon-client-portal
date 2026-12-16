@@ -16,7 +16,10 @@ export type ActivityType =
   | "requested_changes"
   | "commented"
   | "sent_to_client"
-  | "sent_update";
+  | "sent_update"
+  // A secured link (lib/secure-share.ts) caught the client trying to print,
+  // save or capture the page. The detail says which.
+  | "secure_attempt";
 
 export async function logActivity(projectId: string, type: ActivityType, detail?: string) {
   await prisma.projectActivity.create({ data: { projectId, type, detail } }).catch(() => {});

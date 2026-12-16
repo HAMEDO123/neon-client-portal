@@ -318,6 +318,47 @@ each, from the App Store. `ios/CLIENT-APP.md` is the brief it is built from.
   grouped, copied without its dash, regenerated with a warning, and carried in
   the WhatsApp message alongside the link — a client given one and not the other
   is a phone call either way.
+- **The app itself is `ios/Client/`** (2026-12-16; "NEON Client", bundle id
+  `com.neonjo.client`): its own XcodeGen project beside the staff app's, sharing
+  no code with it. `cd ios/Client && xcodegen generate`; the `.xcodeproj` and
+  the generated `Info.plist` are git-ignored. Native SwiftUI, iOS 16, English
+  and Arabic, no third-party code. `ios/Client/AppStore/` holds what App Store
+  Connect is given: the review notes and the listing.
+  - **A debug build can be pointed at a developer's machine**, never a release
+    one: `-neonBaseURL http://localhost:3020 -neonCode XXXX-XXXX -neonFresh YES
+    -neonLang ar|en -neonScreen gallery|approvals|pricing|work|…`
+    (`Sources/App/DebugRoute.swift`). The code is given on the command line; it
+    is never written in the source.
+  - **`UITests/ReviewPathTests.swift` walks the path App Review takes** — the
+    work without a code, the code, a picture turned on its side, an approval, a
+    change request, a message, reopening, Arabic, leaving — against a demo
+    project: `TEST_RUNNER_NEON_BASE=… TEST_RUNNER_NEON_CODE=… xcodebuild test`.
+    It answers approvals and sends a message, so never aim it at a client's project.
+- **"Share the Proposal Secured"** (`Project.secureShare`, migration
+  `20261215120000_secure_share`; `lib/secure-share.ts`, pure and tested; asked
+  for on 2026-12-15: "ما حدا يقدر يعمل سكرين شوت للشغل او ينزله"). One box in a
+  project's settings, in both portals. Ticked, downloads go off and the
+  watermark goes on (`visibilityFromForm`), and:
+  - **In the app the screen cannot be captured at all**, the way a film app's
+    cannot: the project is drawn inside a secure text field's own layer
+    (`Sources/Secure/SecureContainer.swift`), so a screenshot or a recording
+    comes out blank where the proposal was; a recording or a mirrored screen is
+    covered, the app switcher's picture too, the pictures carry the client's
+    name and the day, and the attempt is written to the project's activity
+    (`POST /api/client/secure-attempt`). **Proved on an iPhone 17 Pro on
+    2026-12-16; the Simulator never blanks anything** — its screenshot is taken
+    by the Mac — so it cannot be checked there.
+  - **On the web it is a deterrent, not a lock** (`components/client/secure-shield.tsx`):
+    the watermark over the whole page, no right-click, drag, selection, print
+    or save, the page blacked out when the window loses focus, and the attempts
+    logged. A browser cannot stop a screenshot, and a file's own address is
+    still its address. The studio was told so.
+  - The payload says `secured`, which is how the app knows; an app from before
+    it simply does not protect.
+- **`GET /api/client/portfolio` asks for no code**: the studio's public work,
+  the same as `/work` and read through the same store, for somebody who has the
+  app and no code yet ("Our work" on the app's first screen, with the studio's
+  WhatsApp). Photos only; a drawing's PDF stays on the website.
 
 ### Team operations
 The domain vocabulary, as the code defines it:

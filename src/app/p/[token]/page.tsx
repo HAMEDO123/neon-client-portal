@@ -19,6 +19,8 @@ import { ApprovalsSection } from "@/components/client/approvals-section";
 import { FeedbackSection } from "@/components/client/feedback-section";
 import { HandoverSection } from "@/components/client/handover-section";
 import { ShareFab } from "@/components/client/share-fab";
+import { SecureProvider, SecureShield } from "@/components/client/secure-shield";
+import { clientAccess, secureLabel } from "@/lib/secure-share";
 import { buildPresentationSlides } from "@/lib/presentation";
 import { LanguageProvider, LanguageToggle } from "@/lib/client-i18n";
 import { Lock } from "lucide-react";
@@ -52,6 +54,11 @@ export default async function ClientProjectPage({ params }: { params: Promise<{ 
   }
 
   await logActivity(project.id, "viewed_project");
+
+  // A secured link (lib/secure-share.ts) is the same page with nothing to take
+  // away from it: the three answers below are asked here once, and every
+  // section is handed them in place of the project's own columns.
+  const access = clientAccess(project);
 
   const navItems: NavItem[] = [{ key: "overview", label: "Overview" }];
   // The board is built from materials and furniture where they exist and from
@@ -94,11 +101,16 @@ export default async function ClientProjectPage({ params }: { params: Promise<{ 
 
   return (
     <LanguageProvider>
+    <SecureProvider secured={access.secured}>
     <main className="client-page bg-background">
       <LanguageToggle />
       <WelcomeOverlay projectName={project.name} />
       <StickyNav items={navItems} projectName={project.name} />
-      <ShareFab projectName={project.name} />
+      {access.secured ? (
+        <SecureShield token={project.token} label={secureLabel(project, new Date())} />
+      ) : (
+        <ShareFab projectName={project.name} />
+      )}
 
       <Hero
         name={project.name}
@@ -107,7 +119,7 @@ export default async function ClientProjectPage({ params }: { params: Promise<{ 
         coverImageUrl={project.coverImageUrl}
         pipelineStatus={project.pipelineStatus}
         deliveryDate={project.deliveryDate}
-        watermark={project.watermarkEnabled}
+        watermark={access.watermark}
         slides={slides}
       />
 
@@ -130,20 +142,20 @@ export default async function ClientProjectPage({ params }: { params: Promise<{ 
         materials={project.materials}
         furniture={project.furniture}
         spaces={project.spaces}
-        watermark={project.watermarkEnabled}
+        watermark={access.watermark}
       />
 
       {navItems.some((n) => n.key === "gallery") && (
         <GallerySection
           spaces={project.spaces}
-          allowDownloads={project.allowDownloads}
+          allowDownloads={access.allowDownloads}
           token={project.token}
-          watermark={project.watermarkEnabled}
+          watermark={access.watermark}
         />
       )}
 
       {project.drawings.length > 0 && (
-        <DrawingsSection drawings={project.drawings} allowDownloads={project.allowDownloads} token={project.token} />
+        <DrawingsSection drawings={project.drawings} allowDownloads={access.allowDownloads} token={project.token} />
       )}
 
       {project.materials.length > 0 && <MaterialsSection materials={project.materials} showPrice={project.showPricing} />}
@@ -156,7 +168,7 @@ export default async function ClientProjectPage({ params }: { params: Promise<{ 
           files={boqFilesOf(project.documents)}
           showQuantities={project.showBoqQuantities}
           showPrices={project.showBoqPrices}
-          allowDownloads={project.allowDownloads}
+          allowDownloads={access.allowDownloads}
           token={project.token}
         />
       )}
@@ -166,13 +178,13 @@ export default async function ClientProjectPage({ params }: { params: Promise<{ 
           items={project.pricingItems}
           showDetailed={project.showDetailedPricing}
           files={pricingFilesOf(project.documents)}
-          allowDownloads={project.allowDownloads}
+          allowDownloads={access.allowDownloads}
           token={project.token}
         />
       )}
 
       {documents.length > 0 && (
-        <DocumentsSection documents={documents} allowDownloads={project.allowDownloads} token={project.token} />
+        <DocumentsSection documents={documents} allowDownloads={access.allowDownloads} token={project.token} />
       )}
 
       {project.approvals.length > 0 && <ApprovalsSection token={project.token} approvals={project.approvals} />}
@@ -182,10 +194,11 @@ export default async function ClientProjectPage({ params }: { params: Promise<{ 
       <HandoverSection
         token={project.token}
         isCompleted={project.pipelineStatus === "COMPLETED"}
-        allowDownloads={project.allowDownloads}
+        allowDownloads={access.allowDownloads}
         checklist={checklist}
       />
     </main>
+    </SecureProvider>
     </LanguageProvider>
   );
 }

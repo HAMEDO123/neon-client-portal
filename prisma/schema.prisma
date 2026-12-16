@@ -266,6 +266,12 @@ model Project {
   showBoqPrices       Boolean @default(false)
   allowDownloads      Boolean @default(true)
   watermarkEnabled    Boolean @default(false)
+  /// "Share the proposal secured" (lib/secure-share.ts), asked for on
+  /// 2026-12-15: the client reads the work on the link and takes none of it
+  /// away. Saving it on turns downloads off and the watermark on, and the
+  /// client's page puts their own name across every screen. A browser cannot
+  /// refuse a screenshot; what this gives is a copy that says whose it was.
+  secureShare         Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

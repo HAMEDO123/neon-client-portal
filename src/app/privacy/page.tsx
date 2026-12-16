@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: false },
 };
 
-const UPDATED = "21 November 2026";
+const UPDATED = "15 December 2026";
 const PHONE = "+962 77 588 0677";
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
@@ -41,6 +41,11 @@ export default function PrivacyPage() {
         <p><b>From our ads on Meta platforms:</b> Meta gives us aggregated, non-identifying results (reach, clicks,
           number of conversations, spend). We do not receive your Facebook profile data from ads.</p>
         <p><b>Client project portal:</b> files, drawings, renders, comments and approvals you exchange with us.</p>
+        <p><b>NEON Client app (iPhone):</b> the same project data as the portal. The app asks for no account and
+          no personal details: you open your project with the code we give you. We keep the name and the notes you
+          type when you answer an approval or write to us, and a record of when the project was opened. When a
+          proposal is shared in protected mode, an attempt to screenshot or record it is noted on the project. The
+          app contains no advertising, no analytics and no tracking.</p>
         <p><b>NEON team apps (employees only):</b> work account details, tasks, uploaded work files, attendance and,
           during working hours only, location — as described to employees in the app.</p>
       </Section>
@@ -90,6 +95,9 @@ export default function PrivacyPage() {
           <p>نيون (NEON) استوديو عمارة وتصميم داخلي وتصوّر ثلاثي الأبعاد وبرمجيات في عمّان، الأردن.</p>
           <p><b>شو منجمع:</b> اسمك ورقمك ورسائلك وتفاصيل مشروعك لما تتواصل معنا (واتساب، ماسنجر، إنستغرام، هاتف).
             من إعلاناتنا على ميتا بيوصلنا أرقام إجمالية بس (وصول، نقرات، عدد محادثات) — مش بيانات حسابك.</p>
+          <p><b>تطبيق NEON Client (آيفون):</b> نفس بيانات صفحة مشروعك. التطبيق ما بيطلب حساب ولا بيانات شخصية؛ بتفتح مشروعك
+            بالرمز اللي منعطيك إياه. منحتفظ بالاسم والملاحظات اللي بتكتبها لما تعتمد تصميم أو تراسلنا، ووقت فتح المشروع.
+            وإذا العرض مشارَك بالوضع المحمي بتتسجّل محاولة تصوير الشاشة على المشروع. ما في إعلانات ولا تتبّع.</p>
           <p><b>ليش:</b> عشان نرد عليك، نعمل عرض السعر والتصميم، ونسلّم المشروع. ما منبيع بياناتك لحدا.</p>
           <p><b>مع مين منشاركها:</b> بس مع مزوّدي الخدمات اللي بنشتغل عليهم (ميتا، Cloudflare، آبل) وبالقدر اللازم.</p>
           <p id="data-deletion-ar"><b>حذف بياناتك:</b> ابعت «احذف بياناتي» على واتساب <span dir="ltr">{PHONE}</span> أو لصفحة NEON.Jo،

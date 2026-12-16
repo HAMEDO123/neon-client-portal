@@ -148,6 +148,13 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
               defaultChecked={project.watermarkEnabled}
               description="Overlays “NEON DESIGN — CONFIDENTIAL” on renders."
             />
+            <Checkbox
+              label="Share the Proposal Secured"
+              name="secureShare"
+              defaultChecked={project.secureShare}
+              description="The client’s own name and phone across every screen, no downloads, no share button, no print, and the page hides when they switch away. Turns downloads off and the watermark on."
+              className="sm:col-span-2"
+            />
           </div>
           <div>
             <SaveButton label="Save Settings" />

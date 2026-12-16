@@ -1,5 +1,6 @@
 import type { FullProject } from "@/lib/queries";
 import { clientDocuments } from "@/lib/pricing-files";
+import { clientAccess } from "@/lib/secure-share";
 
 // The project as a client's app is allowed to see it.
 //
@@ -22,6 +23,7 @@ export type ClientPayload = ReturnType<typeof clientPayload>;
 export function clientPayload(project: FullProject) {
   const money = project.showPricing;
   const boqPrices = money && project.showBoqPrices;
+  const access = clientAccess(project);
 
   return {
     project: {
@@ -39,8 +41,11 @@ export function clientPayload(project: FullProject) {
       completionPercent: project.completionPercent,
       // What the app may offer, so it does not draw a button that 404s: the
       // download routes refuse when this is off.
-      allowDownloads: project.allowDownloads,
-      watermarked: project.watermarkEnabled,
+      allowDownloads: access.allowDownloads,
+      watermarked: access.watermark,
+      // A secured link (lib/secure-share.ts): the app should refuse screenshots
+      // and screen recording, which a phone can do and a browser cannot.
+      secured: access.secured,
       // Said plainly so a screen can explain an empty section rather than
       // looking broken — "NEON has not shared pricing for this project".
       showsPricing: money,

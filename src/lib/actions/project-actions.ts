@@ -1,5 +1,6 @@
 "use server";
 
+import { visibilityFromForm } from "@/lib/secure-share";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { addOnPublish } from "@/lib/portfolio-store";
@@ -133,14 +134,7 @@ export async function updateProjectSettings(id: string, formData: FormData) {
   await requireStaff();
   await prisma.project.update({
     where: { id },
-    data: {
-      showPricing: formData.get("showPricing") === "on",
-      showDetailedPricing: formData.get("showDetailedPricing") === "on",
-      showBoqQuantities: formData.get("showBoqQuantities") === "on",
-      showBoqPrices: formData.get("showBoqPrices") === "on",
-      allowDownloads: formData.get("allowDownloads") === "on",
-      watermarkEnabled: formData.get("watermarkEnabled") === "on",
-    },
+    data: visibilityFromForm((name) => formData.get(name) === "on"),
   });
   refresh(id);
 }

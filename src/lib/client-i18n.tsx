@@ -230,6 +230,9 @@ const AR: Record<string, string> = {
   // Share
   "Copy Link": "نسخ الرابط",
   "Copied": "تم النسخ",
+  "Protected content": "محتوى محمي",
+  "This proposal is shared with you privately by NEON. Return to this window to keep reading.":
+    "هذا العرض مُشارَك معك بشكل خاص من NEON. ارجع إلى هذه النافذة لمتابعة القراءة.",
   "WhatsApp": "واتساب",
   "Reviewing our project “{name}” from NEON — take a look: {url}": "نراجع مشروعنا «{name}» من NEON — ألقِ نظرة: {url}",
 

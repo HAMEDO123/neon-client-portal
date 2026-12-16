@@ -96,7 +96,8 @@ describe("a BOQ file is a document everywhere", () => {
     const page = read("src", "app", "p", "[token]", "page.tsx");
     assert.match(page, /\{hasBoq\(project\) && \(\s*<BoqSection/);
     assert.match(page, /files=\{boqFilesOf\(project\.documents\)\}/);
-    assert.match(page, /allowDownloads=\{project\.allowDownloads\}/);
+    // `access` is the project's own tick, minus a secured link (lib/secure-share.ts).
+    assert.match(page, /allowDownloads=\{access\.allowDownloads\}/);
     // One place decides whether a download is offered, for both sections.
     assert.match(read("src", "components", "client", "boq-section.tsx"), /<DocumentRows/);
     assert.match(read("src", "components", "client", "documents-section.tsx"), /<DocumentRows/);

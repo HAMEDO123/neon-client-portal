@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Download, ExternalLink } from "lucide-react";
 import { useI18n } from "@/lib/client-i18n";
+import { useSecured } from "@/components/client/secure-shield";
+import { securedPdfUrl } from "@/lib/secure-share";
 
 export interface ViewerFile {
   url: string;
@@ -16,6 +18,9 @@ const IMAGE_TYPES = ["jpg", "jpeg", "png", "webp", "avif", "gif"];
 
 export function DocumentViewer({ file, onClose }: { file: ViewerFile | null; onClose: () => void }) {
   const { t } = useI18n();
+  // On a secured link the file is read here or not at all: no way out to the
+  // file itself, and the browser's own PDF bar asked away.
+  const secured = useSecured();
   useEffect(() => {
     if (!file) return;
     function onKey(e: KeyboardEvent) {
@@ -48,15 +53,17 @@ export function DocumentViewer({ file, onClose }: { file: ViewerFile | null; onC
                   <Download size={18} />
                 </a>
               )}
-              <a
-                href={file.url}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-full p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-                aria-label="Open in new tab"
-              >
-                <ExternalLink size={18} />
-              </a>
+              {!secured && (
+                <a
+                  href={file.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-full p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                  aria-label="Open in new tab"
+                >
+                  <ExternalLink size={18} />
+                </a>
+              )}
               <button onClick={onClose} className="rounded-full p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-white" aria-label="Close">
                 <X size={18} />
               </button>
@@ -66,7 +73,7 @@ export function DocumentViewer({ file, onClose }: { file: ViewerFile | null; onC
           <div className="flex-1 overflow-hidden px-2 pb-2 sm:px-6 sm:pb-6">
             {canPreview ? (
               file.fileType === "pdf" ? (
-                <iframe src={file.url} title={file.name} className="h-full w-full rounded-xl bg-white" />
+                <iframe src={secured ? securedPdfUrl(file.url) : file.url} title={file.name} className="h-full w-full rounded-xl bg-white" />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={file.url} alt={file.name} className="mx-auto h-full max-h-full object-contain" />

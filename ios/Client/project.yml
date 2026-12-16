@@ -1,0 +1,114 @@
+# NEON for clients — the second iOS app (../CLIENT-APP.md is its brief).
+#
+# A project of its own, beside the staff app's and sharing nothing with it: a
+# client's phone gets no WebRTC, no staff screens and no staff code, and the
+# staff app's build and CI are untouched by anything here.
+#
+#   cd ios/Client && xcodegen generate
+#
+# The bundle id, the display name and the icon are the studio's to choose
+# before the first upload; what is here is a suggestion that builds.
+name: NeonClient
+options:
+  bundleIdPrefix: com.neonjo
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "2026121601"
+targets:
+  NeonClient:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources/Assets.xcassets
+        buildPhase: resources
+      # What the app keeps and why, as Apple asks every app to declare.
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: "NEON Client"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, ar]
+        CFBundleIconName: AppIcon
+        # HTTPS only: exempt, so TestFlight does not stop every build to ask.
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: LaunchPaper
+        UIApplicationSupportsIndirectInputEvents: true
+        # Portrait everywhere except the picture viewer, where a render may be
+        # turned to fill the screen (App/Orientation.swift decides which).
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIUserInterfaceStyle: Light
+    settings:
+      base:
+        PRODUCT_NAME: NeonClient
+        PRODUCT_BUNDLE_IDENTIFIER: com.neonjo.client
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        DEVELOPMENT_TEAM: 745F9U99BC
+        CODE_SIGN_STYLE: Automatic
+        # Signed locally on the simulator: an unsigned simulator app has no
+        # application identifier, so the Keychain refuses it and the client
+        # would be asked for their code on every launch.
+        "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "YES"
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+    postBuildScripts:
+      # A developer's own machine (-neonBaseURL http://192.168.…:3020) is plain
+      # HTTP on the local network. Debug builds only: the build that goes to
+      # the App Store talks HTTPS to the live site and carries no exception.
+      - name: Local networking in Debug only
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "${CONFIGURATION}" = "Debug" ]; then
+            PLIST="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+            /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'NEON Client connects to the development server on your network.'" "$PLIST"
+          fi
+
+  # The path App Review takes, run against a developer's server:
+  #   TEST_RUNNER_NEON_BASE=http://localhost:3020 TEST_RUNNER_NEON_CODE=XXXX-XXXX xcodebuild test …
+  # The code comes from the command line; it is never written here.
+  NeonClientUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: NeonClient
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.neonjo.client.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: NeonClient
+        DEVELOPMENT_TEAM: 745F9U99BC
+        SWIFT_VERSION: "5.0"
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+
+schemes:
+  NeonClient:
+    build:
+      targets:
+        NeonClient: all
+        NeonClientUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - NeonClientUITests
+    archive:
+      config: Release

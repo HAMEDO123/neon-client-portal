@@ -188,6 +188,12 @@ describe("nothing of the client's reaches the public page", () => {
     assert.match(whole, /where: \{ portfolioShown: true \}/);
     assert.match(whole, /where: \{ id, portfolioShown: true \}/);
   });
+  it("gives the client's app the same work, through the same store", () => {
+    const route = read("src", "app", "api", "client", "portfolio", "route.ts");
+    assert.match(route, /portfolioProjects\(\)/);
+    assert.doesNotMatch(route, /@\/lib\/db|prisma\.|client-auth|clientProject/, "no code is asked for, so nothing but the portfolio may be read");
+    assert.doesNotMatch(route, /project\.drawings/, "drawings stay on the website");
+  });
   it("keeps the pages out of search engines", () => {
     for (const page of [read("src", "app", "work", "page.tsx"), read("src", "app", "work", "[id]", "page.tsx")]) {
       assert.match(page, /robots: \{ index: false, follow: false \}/);
