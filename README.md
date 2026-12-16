@@ -334,6 +334,15 @@ each, from the App Store. `ios/CLIENT-APP.md` is the brief it is built from.
     change request, a message, reopening, Arabic, leaving — against a demo
     project: `TEST_RUNNER_NEON_BASE=… TEST_RUNNER_NEON_CODE=… xcodebuild test`.
     It answers approvals and sends a message, so never aim it at a client's project.
+  - **The project App Review opens is `prisma/seed-review-demo.ts`**
+    (2026-12-16): `DATABASE_URL=… npx tsx prisma/seed-review-demo.ts`, on the
+    live database. It loads no env file, touches the one project with the id
+    `app-review-demo`, and prints its link and code. Run again it keeps both —
+    the code is written in the App Review notes — and puts the content back
+    with three approvals pending, which is what to do before each review. Its
+    pictures are the studio's own renders in `public/review-demo/`. Published,
+    not protected, not on the portfolio. **Do not archive it, delete it or
+    regenerate its code while the app is on the store.**
 - **"Share the Proposal Secured"** (`Project.secureShare`, migration
   `20261215120000_secure_share`; `lib/secure-share.ts`, pure and tested; asked
   for on 2026-12-15: "ما حدا يقدر يعمل سكرين شوت للشغل او ينزله"). One box in a

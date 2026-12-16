@@ -76,7 +76,9 @@ final class ReviewPathTests: XCTestCase {
         close.tap()
 
         // 4 · Approve one design, ask for changes on another.
+        // A tap made while the viewer is still sliding away is not delivered, so ask twice.
         tabs.buttons["Approvals"].tap()
+        if !app.staticTexts["Design Approvals"].waitForExistence(timeout: 4) { tabs.buttons["Approvals"].tap() }
         see(app.staticTexts["Design Approvals"], "the approvals")
         let approve = app.buttons["Approve Design"].firstMatch
         see(approve, "a pending approval")

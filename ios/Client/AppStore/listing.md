@@ -53,7 +53,7 @@ This matches `Resources/PrivacyInfo.xcprivacy`.
 
 ## Before submitting
 1. The live site has this branch deployed: `/api/client/portfolio`, `/api/client/secure-attempt`, `secured` in the project payload, and the updated `/privacy`.
-2. A **demo project** exists on the live site, PUBLISHED, **not** "Share the Proposal Secured", with content in every section and a few approvals left pending (an answered approval cannot be answered again, so add new ones before each review). Its code is not regenerated while the app is in review or on sale.
+2. The **demo project** exists on the live site: `DATABASE_URL=… npx tsx prisma/seed-review-demo.ts` on the studio's PC makes it (published, **not** "Share the Proposal Secured", content in every section, three approvals pending) and prints its code. Run it again before each review: it keeps the code and puts the approvals back to pending. Its code is not regenerated while the app is in review or on sale.
 3. The portfolio has projects and the studio's WhatsApp number is set (Portfolio in the admin menu), so "Our work" and the contact button are not empty.
 4. A release build runs on a real iPhone: sign in with the demo code, open every section, answer an approval, send a message, leave the project. On a protected project, a screenshot is blank.
 5. The App Privacy answers above are saved in App Store Connect.
