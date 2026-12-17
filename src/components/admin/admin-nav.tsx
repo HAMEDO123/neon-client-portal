@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   FolderKanban,
   ListChecks,
+  CalendarRange,
   ClipboardCheck,
   ChartNoAxesColumn,
   Bell,
@@ -40,6 +41,7 @@ export function AdminNav({ badges }: { badges?: AdminBadges }) {
   const pathname = usePathname();
   const isDashboard = pathname === "/admin";
   const isTasks = pathname.startsWith("/admin/tasks");
+  const isPlan = pathname.startsWith("/admin/plan");
   const isReviews = pathname.startsWith("/admin/reviews");
   const isAnalytics = pathname.startsWith("/admin/analytics");
   const isAlerts = pathname.startsWith("/admin/alerts");
@@ -75,6 +77,10 @@ export function AdminNav({ badges }: { badges?: AdminBadges }) {
       </Item>
       <Item href="/admin/tasks" active={isTasks} icon={<ListChecks size={16} strokeWidth={1.75} />}>
         Tasks
+      </Item>
+      {/* The monthly plan (lib/plan-store.ts), edited day by day. */}
+      <Item href="/admin/plan" active={isPlan} icon={<CalendarRange size={16} strokeWidth={1.75} />}>
+        Monthly plan
       </Item>
       <Item
         href="/admin/reviews"
