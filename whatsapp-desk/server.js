@@ -1108,7 +1108,7 @@ async function notifySensitive(c, what) {
   const sm = summary(c);
   const text = ['🔒 *موضوع حساس، ما ردّيت*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null, `الموضوع: ${what}`,
     said ? `رسالته: «${said}»` : null, 'ما ردّيت عليه بشي. تواصلوا معه وردّوا إنتو.'].filter(Boolean).join('\n');
-  await postApptText(text);
+  queueTeam(`sensitive:${c.jid}`, text);
 }
 
 /** seconds after the client's message a person would answer: a first message 20–40 s, otherwise 35–75 s, plus reading/typing time for a longer reply (at most 2 min) */
@@ -1127,8 +1127,8 @@ async function notifyBotAsk(c) {
   const said = since.map((m) => String(m.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' / ').slice(0, 500);
   const sm = summary(c);
   const text = ['🙋 *زبون بسأل إذا بيحكي مع إنسان*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null,
-    said ? `رسالته: «${said}»` : null, 'ما ردّيت عليه. حدا من الفريق يرد عليه أو يرنله هلأ.'].filter(Boolean).join('\n');
-  await postApptText(text);
+    said ? `رسالته: «${said}»` : null, 'ما ردّيت عليه. حدا من الفريق يرد عليه أو يرنله.'].filter(Boolean).join('\n');
+  queueTeam(`bot:${c.jid}`, text);
 }
 // ----- clients who already have a project with us (2026-12-12: «مش كل زبون بيبعث ترد عليه نفس الاشي … بتفتح برنامج نيون كلاينت
 // وبتقارن الاسم والرقم … اذا مفتوح له بروجكت عندنا ما بترد عليه زي كأنه زبون جديد») -----
@@ -1168,7 +1168,7 @@ const sentProjectLink = (c) => c.messages.some((m) => m.fromMe && /clients\.neon
 /** already working with us: his phone is on a project, we sent him his project page, the chat analysis or a reply recognised him from the conversation */
 const isExistingClient = (c) => !!c.existingClient || projectFor(c)?.how === 'phone' || sentProjectLink(c) || !!curIns(c)?.existing;
 // outside our areas and under 200 m² (2026-12-13): no visit from the bot, nothing to the group during the day,
-// one plain list at 7 PM (farDigest). Not once he works with us, and not once the team booked him a visit.
+// one plain list in the 2 PM team post (farBlocks). Not once he works with us, and not once the team booked him a visit.
 const isFarSmall = (c) => !!c.farSmall && !isExistingClient(c) && !upcomingAppts().some((a) => a.jid === c.jid);
 function projectLines(p) {
   const b = p.board || {};
@@ -1214,8 +1214,8 @@ async function notifyWaiting(c, reason, opts = {}) {
       said ? `رسالته: «${said}»` : null, opts.note || reason ? `شو بدو: ${opts.note || reason}` : null,
       opts.replied ? 'ردّيت عليه إنّا بنشيك وبنرجعله. حدا من الفريق يرد عليه بالتفاصيل.' : 'ما ردّيت عليه. حدا من الفريق يرد عليه هلأ.'].filter(Boolean).join('\n')
     : ['❓ *زبون بستنى رد*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null,
-      said ? `رسالته: «${said}»` : null, reason ? `ليش ما ردّيت: ${reason}` : null, 'حدا من الفريق يرد عليه هلأ.'].filter(Boolean).join('\n');
-  await postApptText(text);
+      said ? `رسالته: «${said}»` : null, reason ? `ليش ما ردّيت: ${reason}` : null, 'حدا من الفريق يرد عليه.'].filter(Boolean).join('\n');
+  queueTeam(`waiting:${c.jid}`, text);
 }
 // ----- a client answers about his plan or drawings: straight to the team groups (the owner, 2026-12-15:
 // «دايما بس يرد عرسالة الها علاقه بمخططه عالقروب دايركت»), whether auto replies are on in his chat or not.
@@ -1255,8 +1255,8 @@ async function notifyPlanReply(c, opts = {}) {
   c.planPosted = last.id; c.teamAsked = last.id; saveSoon();
   const sm = summary(c);
   const projName = (projectFor(c)?.how === 'phone' ? projectFor(c).project?.name : '') || c.existingClient?.project || '';
-  console.log(new Date().toISOString(), 'plan reply posted to the groups', c.name || c.jid, '-', r.note);
-  await postApptText(['📐 *زبون رد على المخطط*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null, projName ? `المشروع: ${projName}` : null,
+  console.log(new Date().toISOString(), 'plan reply queued for the team', c.name || c.jid, '-', r.note);
+  queueTeam(`waiting:${c.jid}`, ['📐 *زبون رد على المخطط*', `الزبون: ${sm.name}`, sm.phone ? `الرقم: ${sm.phone}` : null, projName ? `المشروع: ${projName}` : null,
     r.said ? `رسالته: «${r.said}»` : null, r.note ? `يعني: ${r.note}` : null,
     opts.replied ? 'ردّيت عليه إنّا بنشيك وبنرجعله. حدا من الفريق يرد عليه بالتفاصيل.' : 'حدا من الفريق يشوف المخطط ويرد عليه.'].filter(Boolean).join('\n'));
 }
@@ -1419,10 +1419,7 @@ async function notifyGroup(c, appt, opts = {}) {
 async function notifyVoice(c) {
   const s = summary(c);
   const text = ['🎤 *رسالة صوتية*', `الزبون: ${s.name}`, s.phone ? `الرقم: ${s.phone}` : null, 'بعت رسالة صوتية. اسمعها ورد عليه.'].filter(Boolean).join('\n');
-  for (const name of settings.apptGroups || []) {
-    try { const gid = await findGroupJid(name); if (gid) { await sock.sendMessage(gid, { text }); console.log(new Date().toISOString(), `voice alert posted to «${name}»`); } }
-    catch (e) { console.log(`voice alert to «${name}» failed:`, e.message); }
-  }
+  queueTeam(`voice:${c.jid}`, text);
 }
 
 /** a client asked to move his booked appointment: the bot did not change it, the team decides */
@@ -1469,7 +1466,7 @@ async function notifySmallVisit(c, want) {
   const s = summary(c);
   const text = ['📏 *مشروع صغير بدو موعد*', `الزبون: ${s.name}`, s.phone ? `الرقم: ${s.phone}` : null, `طلبه: ${want}`,
     'ما رتّبت موعد. حكيتله «تمام، خليني أشيّك على مواعيد الشركة» (بدون ما أوعده نرجعله)، قرروا إذا بدكم تروحوا وتواصلوا معه.'].filter(Boolean).join('\n');
-  await postApptText(text);
+  queueTeam(`small:${c.jid}`, text);
 }
 async function notifyMoveAsk(c, booked, want) {
   if (!sock || state.status !== 'open') return;
@@ -1497,6 +1494,43 @@ async function postApptText(text) {
     catch (e) { console.log(`appointment update to «${name}» failed:`, e.message); }
   }
 }
+// ----- client alerts to the team: twice a day, not one by one (2026-12-17, the owner: «مسجات الجروب تبعه الفولو اب
+// خففها مش كل شوي مرتين باليوم فقط وحدة الصبح ووحدة الساعه ٢»). ❓ waiting, 🔁 existing client, 📐 plan reply, 📞 call card,
+// 🎤 voice, 🔒 sensitive, 🙋 asked if bot, 📏 small job and the outside-areas list wait here and go out with the morning
+// reminder (opening time) and at 14:00 as one message. Appointments (new, moved, cancelled, the hour-before reminder,
+// the location) and 🚨 critical stay immediate. Fewer group sends is also less traffic on the new number.
+const TEAM_QUEUE_FILE = path.join(DATA, 'team-queue.json');
+const TEAM_FLUSH_MIN = 14 * 60;
+let teamQueue = [];
+try { teamQueue = JSON.parse(fs.readFileSync(TEAM_QUEUE_FILE, 'utf8')); } catch {}
+function saveTeamQueue() { try { fs.writeFileSync(TEAM_QUEUE_FILE, JSON.stringify(teamQueue)); } catch (e) { console.log('team queue save failed:', e.message); } }
+/** keep a client alert for the next team post; a newer one about the same thing replaces the older */
+function queueTeam(key, text) {
+  teamQueue = teamQueue.filter((q) => q.key !== key);
+  teamQueue.push({ key, text, ts: nowS() });
+  saveTeamQueue();
+  console.log(new Date().toISOString(), `team alert queued (${teamQueue.length} waiting): ${key}`);
+}
+/** the queued alerts as blocks for one message, and empties the queue once the caller has posted them */
+function takeTeamQueue() { const blocks = teamQueue.map((q) => q.text); return { blocks, done: () => { teamQueue = []; saveTeamQueue(); } }; }
+async function teamFlush() {
+  if (!sock || state.status !== 'open') return;
+  const today = ammanDay();
+  const h = hoursFor(today);
+  if (!h || slotMin(ammanNow()) < TEAM_FLUSH_MIN || settings.teamFlushDay === today) return;
+  const far = farBlocks();
+  const q = takeTeamQueue();
+  settings.teamFlushDay = today; saveSettings();
+  if (!q.blocks.length && !far) return;
+  const blocks = [...q.blocks, ...(far ? [far.title, ...far.lines] : [])];
+  const { sentTo } = await postToGroups(pack('🕑 *متابعة الزباين · الساعة 2*', blocks));
+  if (!sentTo.length) return;
+  q.done();
+  if (far) far.done();
+  console.log(new Date().toISOString(), `2 PM team post (${blocks.length} items)`);
+}
+setInterval(() => teamFlush().catch((e) => console.log('2 PM team post failed:', e.message)), 5 * 60 * 1000);
+
 const apptLines = (a) => [a.name ? `الزبون: ${a.name}` : null, a.phone ? `الرقم: ${a.phone}` : null, `الموعد: ${slotLabel(a.start)}`, a.note ? `ملاحظة: ${a.note}` : null,
   ...locLines(a.jid ? chats.get(a.jid)?.location : null)];
 
@@ -2347,11 +2381,10 @@ async function maybeAlertCall(c) {
   if (!wants) { if (c.callAlert) { delete c.callAlert; saveSoon(); } return; } // handled, booked or lost: a new card if it comes back
   if (c.callAlert || !sock || state.status !== 'open' || !teamAwake()) return; // told already, or the morning reminder will
   const text = [`📞 *زبون لازم تحكوا معه يا جماعة* · ${PRODUCT_LABEL[ins.product] || ''}`, WHEN_LABEL[ins.callWhen] || WHEN_LABEL.today, '', clientCard(c)].join('\n');
-  const { sentTo } = await postToGroups([text]);
-  if (!sentTo.length) return;
+  queueTeam(`call:${c.jid}`, text);
   c.callAlert = { ts: nowS(), day: ammanDay(), when: ins.callWhen || 'today' };
   saveSoon();
-  console.log(new Date().toISOString(), `call card posted for ${summary(c).name}`);
+  console.log(new Date().toISOString(), `call card queued for ${summary(c).name}`);
   await handOutCall(c);
 }
 
@@ -2369,7 +2402,8 @@ async function morningDigest() {
   // an older one would read as «nobody answered him», which is not this post's to say (see the group-posts rule)
   const lastInTs = (c) => { for (let i = c.messages.length - 1; i >= 0; i--) if (!c.messages[i].fromMe) return c.messages[i].ts; return 0; };
   const existingWaiting = briefScope().filter((c) => curIns(c)?.category === 'waiting' && isExistingClient(c) && nowS() - lastInTs(c) < 2 * DAY).sort(byPriority);
-  if (!list.length && !todays.length && !existingWaiting.length) { saveSoon(); return; }
+  const q = takeTeamQueue(); // client alerts held since the 2 PM post go out with this one
+  if (!list.length && !todays.length && !existingWaiting.length && !q.blocks.length) { saveSoon(); return; }
   const due = list.filter((c) => c.callAlert && c.callAlert.when === 'tomorrow' && c.callAlert.day < today);
   const fresh = list.filter((c) => !c.callAlert);
   const asked = list.filter((c) => c.callAlert && !due.includes(c));
@@ -2379,8 +2413,9 @@ async function morningDigest() {
   if (fresh.length) { blocks.push('📞 *زبائن جدد لازم تحكوا معهم:*'); fresh.forEach((c, i) => blocks.push(clientCard(c, i + 1))); }
   if (asked.length) blocks.push('❓ *حدا حكى مع هدول؟* إذا لأ، احكوا معهم اليوم (الكرت تبعهم انبعت قبل):\n' + asked.map((c, i) => shortLine(c, i + 1)).join('\n'));
   if (existingWaiting.length) blocks.push('🔁 *زبائن شغالين معنا، بدهم رد منكم:*\n' + existingWaiting.map((c, i) => `${i + 1}. ${nameAndPhone(c)}${curIns(c)?.summary ? '\n    ' + curIns(c).summary : ''}`).join('\n'));
+  if (q.blocks.length) blocks.push('🗂️ *من امبارح لليوم:*', ...q.blocks);
   const { sentTo } = await postToGroups(pack(list.length ? '☀️ *صباح الخير يا جماعة · مواعيد ومكالمات اليوم*' : todays.length ? '☀️ *صباح الخير يا جماعة · مواعيد اليوم*' : '☀️ *صباح الخير يا جماعة*', blocks));
-  if (sentTo.length) for (const c of list) c.callAlert = { ts: nowS(), day: today, when: 'today' };
+  if (sentTo.length) { for (const c of list) c.callAlert = { ts: nowS(), day: today, when: 'today' }; q.done(); }
   saveSoon();
   // the clients carded for the first time this morning (posted overnight would have been at night) get their call job too
   if (sentTo.length) for (const c of fresh) await handOutCall(c);
@@ -2389,33 +2424,22 @@ async function morningDigest() {
 if (!settings.digestDay) { settings.digestDay = ammanDay(); saveSettings(); } // first start: the first reminder is tomorrow morning
 setInterval(() => morningDigest().catch((e) => console.log('morning reminder failed:', e.message)), 5 * 60 * 1000);
 
-// ----- 7 PM: clients outside our areas under 200 m² (2026-12-13, the owner: «آخر اليوم بتبعث فيهم رسالة … عشان نشوف
+// ----- 2 PM (was 7 PM until 2026-12-17): clients outside our areas under 200 m² (2026-12-13, the owner: «آخر اليوم بتبعث فيهم رسالة … عشان نشوف
 // إذا احنا بدنا نحكي معهم ولا لا»). During the day nothing about them reaches the group; this is one plain message,
 // no card and no call job. Each client once, again only when he asked for a visit after he was listed.
-const FAR_POST_MIN = 19 * 60, FAR_POST_UNTIL = 22 * 60;
-async function farDigest() {
-  if (!sock || state.status !== 'open') return;
-  const nowA = ammanNow(), today = nowA.slice(0, 10);
-  const [hh, mm] = nowA.slice(11, 16).split(':').map(Number);
-  const minute = hh * 60 + mm;
-  if (minute < FAR_POST_MIN || minute >= FAR_POST_UNTIL || settings.farDay === today) return;
-  settings.farDay = today; saveSettings();
+/** the outside-areas list for the 2 PM team post (teamFlush), or null; done() marks them listed */
+function farBlocks() {
   const list = [...chats.values()].filter((c) => isFarSmall(c) && (!c.farSmall.postedAt || (c.farSmall.visitTs || 0) > c.farSmall.postedAt))
     .sort((a, b) => (a.farSmall.since || 0) - (b.farSmall.since || 0));
-  if (!list.length) return;
+  if (!list.length) return null;
   const lines = list.map((c, i) => {
     const f = c.farSmall;
     return [`${i + 1}. ${nameAndPhone(c)}`, `    ${f.note || `المساحة: ${f.area} متر`}`, f.visitAsk ? `    طلب موعد: ${f.visitAsk}` : null,
       f.postedAt ? '    (انذكر قبل، ورجع طلب موعد)' : null].filter(Boolean).join('\n');
   });
   const title = '📍 *زبائن برّا عمّان والزرقاء والسلط، ومساحتهم أقل من 200 متر*\nمشيت معهم المحادثة طبيعي وما عطيتهم موعد. شوفوا إذا بدكم تحكوا معهم:';
-  const { sentTo } = await postToGroups(pack(title, lines));
-  if (!sentTo.length) return; // not posted: they stay unlisted and go in the next evening's message
-  for (const c of list) c.farSmall.postedAt = nowS();
-  saveSoon();
-  console.log(new Date().toISOString(), `outside-areas list posted (${list.length} clients)`);
+  return { title, lines, done: () => { for (const c of list) c.farSmall.postedAt = nowS(); saveSoon(); } };
 }
-setInterval(() => farDigest().catch((e) => console.log('outside-areas list failed:', e.message)), 5 * 60 * 1000);
 
 // ---------- reminder one hour before each visit ----------
 const REMIND_MIN = 60;
