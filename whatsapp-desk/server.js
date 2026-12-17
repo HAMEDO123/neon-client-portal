@@ -165,7 +165,7 @@ async function waVersion() {
 //   • at least 6–10 s (random) after the previous message;
 //   • moving to a different chat adds another 8–16 s, so several clients writing together get answered one by one;
 //   • a ceiling of SEND_GUARD.perHour messages per rolling hour: beyond it the queue waits instead of sending.
-const SEND_GUARD = { minGapMs: 6000, jitterMs: 4000, switchMinMs: 8000, switchJitterMs: 8000, perHour: 60 };
+const SEND_GUARD = { minGapMs: 6000, jitterMs: 4000, switchMinMs: 8000, switchJitterMs: 8000, perHour: 30 };
 const rnd = (n) => Math.floor(Math.random() * n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let sendChain = Promise.resolve();
