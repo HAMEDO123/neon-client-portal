@@ -13,9 +13,9 @@ test("Arabic counting", () => {
   assert.match(dayTasksCopy(3).title, /3 مهام/);
 });
 
-test("11:00, once a day, opening today's tasks", () => {
+test("11:00, once a day, opening the Open list", () => {
   assert.equal(DAY_TASKS_HOUR, 11);
-  assert.equal(DAY_TASKS_URL, "/employee/tasks?filter=today");
+  assert.equal(DAY_TASKS_URL, "/employee/tasks?filter=open");
   assert.equal(dayTasksKey("e1", "2026-12-17"), "DAY_TASKS:e1:2026-12-17");
 });
 

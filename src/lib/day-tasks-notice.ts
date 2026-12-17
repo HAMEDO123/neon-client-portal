@@ -8,8 +8,8 @@
 /** The hour (studio time) it goes out. The scheduler passes every ten minutes, so it lands 11:00–11:10. */
 export const DAY_TASKS_HOUR = 11;
 
-/** Where tapping it goes: the task list on Today. The phone app opens its Tasks tab for any /employee/tasks link. */
-export const DAY_TASKS_URL = "/employee/tasks?filter=today";
+/** Where tapping it goes: the task list on Open (the owner, 2026-12-17: «عليه فلتر open tasks»), today first. The phone app opens its Tasks tab for any /employee/tasks link. */
+export const DAY_TASKS_URL = "/employee/tasks?filter=open";
 
 /** Arabic counting: مهمة وحدة، مهمتين، 3–10 مهام، 11 فما فوق مهمة. */
 export function tasksWord(count: number) {
