@@ -1356,6 +1356,27 @@ function isNightNow() {
   const h = Number(ammanNow().slice(11, 13));
   return h >= 23 || h < 8;
 }
+// the night's messages are answered by the bot from 8 AM (2026-12-17, owner: «خلي البوت يرد عليهم الصبح من الساعة 8»):
+// one chat at a time, oldest first, 2–6 min apart, until 11 AM; a chat somebody answered by hand meanwhile is skipped
+let nextMorningAt = 0;
+async function morningReplies() {
+  if (isNightNow() || !settings.autoReply || !sock || state.status !== 'open') return;
+  if (Number(ammanNow().slice(11, 13)) >= 11) return;
+  const now = Date.now();
+  if (now < nextMorningAt) return;
+  const held = [...chats.values()].filter((c) => c.nightHeld);
+  for (const c of held) {
+    const last = c.messages[c.messages.length - 1];
+    if (!last || last.fromMe || c.noAuto) { delete c.nightHeld; saveSoon(); }
+  }
+  const next = held.filter((c) => c.nightHeld && !autoBusy.has(c.jid)).sort((a, b) => a.nightHeld - b.nightHeld)[0];
+  if (!next) return;
+  delete next.nightHeld; saveSoon();
+  nextMorningAt = now + (2 + Math.random() * 4) * 60e3;
+  console.log(new Date().toISOString(), 'auto: answering a night message', next.name || next.jid);
+  await runAuto(next.jid).catch((e) => console.log('morning reply failed:', e.message));
+}
+setInterval(() => morningReplies().catch((e) => console.log('morning replies failed:', e.message)), 60 * 1000);
 function ammanNow() {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Amman', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date()).map((x) => [x.type, x.value]));
@@ -1643,9 +1664,11 @@ async function runAuto(jid) {
   // no automatic replies from 11 PM to 8 AM (2026-12-17, anti-ban: a company does not answer in two minutes at 3 AM);
   // the chat is flagged for the team, so it is in the morning list
   if (!force && isNightNow()) {
-    console.log(new Date().toISOString(), 'auto: night, left for the team', c.name || jid);
-    return needsYou(c, 'رسالة بالليل (11 المسا – 8 الصبح): ما في رد تلقائي، ردّوا عليه الصبح');
+    console.log(new Date().toISOString(), 'auto: night, held for the morning', c.name || jid);
+    c.nightHeld = nowS();
+    return needsYou(c, 'رسالة بالليل (11 المسا – 8 الصبح): البوت بيرد عليه الصبح من الساعة 8');
   }
+  delete c.nightHeld;
   const touchy = sensitiveHit(c);
   if (touchy) {
     console.log(new Date().toISOString(), 'auto: sensitive (' + touchy + '), team told', c.name || jid);
