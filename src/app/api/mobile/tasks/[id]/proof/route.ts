@@ -20,7 +20,8 @@ import { callFieldsOf } from "@/lib/client-calls";
 //   note   — optional, what the manager should know.
 //   callOutcome, callReason, visitAt, visitPlace — a client call's answer
 //            (lib/client-calls.ts): BOOKED with the visit's day (an ISO
-//            instant) and place, or NOT_BOOKED with why. Required for a call,
+//            instant) and place, or NOT_BOOKED with why, or NO_ANSWER (moves the job to the next
+//            working day, no submission). Refused 19:00–08:00. Required for a call,
 //            ignored for anything else. GET ./client-call says which it is.
 //
 // The work itself goes through `submitProof`, which is the same path both web
@@ -88,7 +89,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     callFieldsOf(formData)
   );
 
-  return result.ok
-    ? NextResponse.json({ ok: true, submissionId: result.submissionId, state: "SUBMITTED" })
-    : NextResponse.json({ error: result.error }, { status: 409 });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 409 });
+  // A client call nobody answered is not handed in: it moved to another day.
+  return result.carriedTo
+    ? NextResponse.json({ ok: true, carriedTo: result.carriedTo, state: "CARRIED" })
+    : NextResponse.json({ ok: true, submissionId: result.submissionId, state: "SUBMITTED" });
 }

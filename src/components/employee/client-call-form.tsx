@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CalendarCheck, CheckCircle2, Loader2, PhoneCall, PhoneOff } from "lucide-react";
+import { CalendarCheck, CheckCircle2, Loader2, PhoneCall, PhoneMissed, PhoneOff } from "lucide-react";
 import { submitClientCall } from "@/lib/actions/my-assigned-actions";
 import { CALL_FIELDS } from "@/lib/client-calls";
 import { whileBusy } from "@/lib/busy";
@@ -17,7 +17,7 @@ import { ProofPicker, useProofFiles } from "@/components/employee/proof-picker";
 // answers instead of throwing: "that time clashes with another appointment" is
 // the sentence that matters most here, and a thrown one never reaches the page.
 
-type Outcome = "BOOKED" | "NOT_BOOKED";
+type Outcome = "BOOKED" | "NOT_BOOKED" | "NO_ANSWER";
 
 export function ClientCallForm({ taskId, resent = false }: { taskId: string; resent?: boolean }) {
   const files = useProofFiles();
@@ -31,7 +31,13 @@ export function ClientCallForm({ taskId, resent = false }: { taskId: string; res
   const some = files.picked.length > 0;
   const ready =
     some &&
-    (outcome === "NOT_BOOKED" ? reason.trim() !== "" : outcome === "BOOKED" ? visitAt !== "" && place.trim() !== "" : false);
+    (outcome === "NO_ANSWER"
+      ? true
+      : outcome === "NOT_BOOKED"
+        ? reason.trim() !== ""
+        : outcome === "BOOKED"
+          ? visitAt !== "" && place.trim() !== ""
+          : false);
 
   function missing(): string | null {
     if (!some) return "Add the screenshot of the call first.";
@@ -50,7 +56,7 @@ export function ClientCallForm({ taskId, resent = false }: { taskId: string; res
     }
     setError(null);
     formData.set(CALL_FIELDS.outcome, outcome ?? "");
-    formData.set(CALL_FIELDS.reason, outcome === "NOT_BOOKED" ? reason : "");
+    formData.set(CALL_FIELDS.reason, outcome === "NOT_BOOKED" || outcome === "NO_ANSWER" ? reason : "");
     formData.set(CALL_FIELDS.visitAt, outcome === "BOOKED" ? visitAt : "");
     formData.set(CALL_FIELDS.place, outcome === "BOOKED" ? place : "");
     start(async () => {
@@ -73,19 +79,31 @@ export function ClientCallForm({ taskId, resent = false }: { taskId: string; res
         {resent ? "Called again? Send it again" : "After the call"}
       </h2>
       <p className="mt-1 text-xs text-ink/50">A screenshot of the call, then whether you booked a visit.</p>
+      <p dir="rtl" className="mt-1 text-xs font-medium text-ink/70">
+        آخر مكالمة الساعة 7 المسا — أي تسليم بعدها مرفوض. إذا ما رد، اختار «ما رد» والتاسك بيترحّل لبكرا.
+      </p>
 
       <ProofPicker files={files} disabled={pending} pasteHint />
 
       <fieldset className="mt-4" disabled={pending}>
         <legend className="text-sm font-semibold text-ink">Did you book a visit?</legend>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-2 grid grid-cols-3 gap-2">
           <Choice on={outcome === "BOOKED"} onClick={() => setOutcome("BOOKED")} icon={CalendarCheck} tone="yes">
             Yes, booked
           </Choice>
           <Choice on={outcome === "NOT_BOOKED"} onClick={() => setOutcome("NOT_BOOKED")} icon={PhoneOff} tone="no">
             No
           </Choice>
+          <Choice on={outcome === "NO_ANSWER"} onClick={() => setOutcome("NO_ANSWER")} icon={PhoneMissed} tone="no">
+            No answer
+          </Choice>
         </div>
+
+        {outcome === "NO_ANSWER" && (
+          <p className="mt-3 text-xs text-ink/60">
+            Not sent for review: the call moves to your next working day, and you ring again.
+          </p>
+        )}
 
         {outcome === "NOT_BOOKED" && (
           <label className="mt-3 block">
@@ -149,7 +167,7 @@ export function ClientCallForm({ taskId, resent = false }: { taskId: string; res
         )}
       >
         {pending ? <Loader2 size={16} className="animate-spin" strokeWidth={2.5} /> : <CheckCircle2 size={16} strokeWidth={2.25} />}
-        {pending ? "Sending…" : outcome === "BOOKED" ? "Confirm" : "Send for review"}
+        {pending ? "Sending…" : outcome === "BOOKED" ? "Confirm" : outcome === "NO_ANSWER" ? "Move to tomorrow" : "Send for review"}
       </button>
     </form>
   );

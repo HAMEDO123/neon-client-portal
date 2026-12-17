@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   CALL_FIELDS,
+  CALL_HOURS,
+  callHourRefusal,
+  readsAsNoAnswer,
   answerNote,
   callDay,
   callFieldsOf,
@@ -157,4 +160,34 @@ describe("the phone sends what the server reads", () => {
     assert.match(route, /callFieldsOf\(formData\)/);
     assert.match(action, /callFieldsOf\(formData\)/);
   });
+});
+
+// 2026-12-17: no call at night, and "no answer" moves the job rather than handing it in.
+it("a call is handed in only between 08:00 and 19:00", () => {
+  assert.equal(callHourRefusal(CALL_HOURS.from), null);
+  assert.equal(callHourRefusal(18), null);
+  assert.ok(callHourRefusal(19));
+  assert.ok(callHourRefusal(22));
+  assert.ok(callHourRefusal(0));
+  assert.ok(callHourRefusal(7));
+});
+
+it("no answer is its own outcome, and needs no reason", () => {
+  const read = readCallAnswer({ outcome: "no_answer", reason: "", visitAt: "", place: "" }, TZ, NOW);
+  assert.deepEqual(read, { ok: true, answer: { outcome: "NO_ANSWER", reason: "ما رد" } });
+});
+
+it("an older phone's 'not booked, he did not answer' reads as no answer", () => {
+  for (const reason of ["ما برد", "ما بترد على الهاتف", "ما رد", "من صبح برن ما برد", "تلفونو ما برن بعتلو واتس", "مش عم يرد", "no answer"]) {
+    assert.ok(readsAsNoAnswer(reason), reason);
+    const read = readCallAnswer({ outcome: "NOT_BOOKED", reason, visitAt: "", place: "" }, TZ, NOW);
+    assert.equal(read.ok && read.answer.outcome, "NO_ANSWER", reason);
+  }
+  for (const reason of ["ما بدها تصميم", "بدوش يشتغل مجرد سؤال", "الرقم سعودي", "فصلت علي وما رجعت رنت", "مافي عندها اشي بدها تصممو"]) {
+    assert.equal(readsAsNoAnswer(reason), false, reason);
+  }
+});
+
+it("the note says nobody answered", () => {
+  assert.match(answerNote({ outcome: "NO_ANSWER", reason: "ما برد" }, TZ, null), /^📵 ما رد/);
 });

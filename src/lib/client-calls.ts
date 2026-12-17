@@ -18,15 +18,48 @@ import { isWorkingDay, nextWorkingDay, type WorkHours } from "@/lib/work-hours";
 // Pure, and tested: what an answer must contain, and the words the job and the
 // manager's review are given.
 
-export const CALL_OUTCOMES = ["BOOKED", "NOT_BOOKED"] as const;
+export const CALL_OUTCOMES = ["BOOKED", "NOT_BOOKED", "NO_ANSWER"] as const;
 export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+
+// The manager's rules for calling clients (2026-12-17, after reading a week of
+// call proofs that were screenshots of a phone still ringing, one at ten at
+// night: «ممنوع تحكي مع زبون بالليل، آخر مكالمة تعملها الساعة ٧ مساءً، وأي
+// تسليم للمكالمات بعد مرفوض، وفي حال اتصلت على حدا وما رد بتترحّل التاسك معك
+// لليوم اللي بعده»):
+//
+//   - a call is handed in between CALL_HOURS.from and CALL_HOURS.until, studio
+//     time, and refused outside them — so a call is not made at night either;
+//   - "no answer" is not a hand-in: the job moves to the next working day,
+//     still the caller's, and is not sent for review (lib/task-proof.ts).
+
+/** When a client may be rung and a call handed in: from 08:00, until 19:00. */
+export const CALL_HOURS = { from: 8, until: 19 } as const;
+
+/** The refusal for a call handed in at this hour of the studio's day, or null. */
+export function callHourRefusal(hour: number): string | null {
+  if (hour >= CALL_HOURS.from && hour < CALL_HOURS.until) return null;
+  return "ممنوع الاتصال بالزباين بالليل: آخر مكالمة الساعة 7 المسا، وأي تسليم لمكالمة بعدها مرفوض. اتصل عليه بكرا الصبح.";
+}
+
+/**
+ * Whether a "not booked" reason says nobody picked up. A phone build from
+ * before NO_ANSWER can only send NOT_BOOKED with a reason, and «ما رد» there
+ * is a no-answer all the same.
+ */
+export function readsAsNoAnswer(reason: string): boolean {
+  return /(?:ما|مش|لا|لم)\s*(?:عم\s*)?(?:بي|بت|ب|ي|ت)?(?:رد|ترد|يرد)|(?:ما|مش)\s*(?:عم\s*)?(?:بي|ب)?رن|مسكر|مغلق|مطفي|no\s*answer|didn'?t\s*(?:answer|pick)|not\s*answer/i.test(
+    reason
+  );
+}
 
 /** The answer as a form or the phone sent it, before it is read. */
 export type RawCallAnswer = { outcome: string; reason: string; visitAt: string; place: string };
 
 export type CallAnswer =
   | { outcome: "BOOKED"; visitAt: Date; place: string }
-  | { outcome: "NOT_BOOKED"; reason: string };
+  | { outcome: "NOT_BOOKED"; reason: string }
+  /** Nobody picked up: the job moves to the next working day, not to review. */
+  | { outcome: "NO_ANSWER"; reason: string };
 
 /** The field names, shared by the website's form and the phone's multipart. */
 export const CALL_FIELDS = { outcome: "callOutcome", reason: "callReason", visitAt: "visitAt", place: "visitPlace" } as const;
@@ -61,9 +94,14 @@ export function readCallAnswer(
     return { ok: false, error: "Say whether you booked a visit with the client." };
   }
 
+  if (outcome === "NO_ANSWER") {
+    return { ok: true, answer: { outcome: "NO_ANSWER", reason: raw.reason.trim().slice(0, 1000) || "ما رد" } };
+  }
+
   if (outcome === "NOT_BOOKED") {
     const reason = raw.reason.trim().slice(0, 1000);
     if (!reason) return { ok: false, error: "Write why no visit was booked." };
+    if (readsAsNoAnswer(reason)) return { ok: true, answer: { outcome: "NO_ANSWER", reason } };
     return { ok: true, answer: { outcome: "NOT_BOOKED", reason } };
   }
 
@@ -100,7 +138,9 @@ export function answerNote(answer: CallAnswer, timeZone: string, note: string | 
   const head =
     answer.outcome === "BOOKED"
       ? `✅ رتّب موعد زيارة: ${visitWhenLabel(answer.visitAt, timeZone)}\nالمكان: ${answer.place}`
-      : `❌ ما رتّب موعد\nالسبب: ${answer.reason}`;
+      : answer.outcome === "NO_ANSWER"
+        ? `📵 ما رد\n${answer.reason}`
+        : `❌ ما رتّب موعد\nالسبب: ${answer.reason}`;
   return note ? `${head}\n\n${note}` : head;
 }
 
@@ -209,7 +249,8 @@ export function callTaskNote(card: DeskCallCard): string {
     card.intent ? `جدّيته: ${card.intent}` : null,
     card.talk.length ? `شو تحكيله:\n${card.talk.map((line) => `• ${line}`).join("\n")}` : null,
     "",
-    "بعد المكالمة: ابعت صورة شاشة للمكالمة وجاوب إذا رتّبت موعد أو لا.",
+    "بعد المكالمة: ابعت صورة شاشة للمكالمة بعد ما يرد والمدة ظاهرة، وجاوب إذا رتّبت موعد أو لا.",
+    "آخر مكالمة الساعة 7 المسا، وأي تسليم بعدها مرفوض. إذا ما رد اختار «ما رد» والتاسك بيترحّل لليوم اللي بعده.",
   ]
     .filter((line) => line !== null)
     .join("\n")

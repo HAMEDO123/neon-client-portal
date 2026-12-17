@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getSetting, getTimezone, getWorkHours } from "@/lib/settings";
-import { dayKeyToDate, todayKey } from "@/lib/time";
+import { dayKeyToDate, hourIn, todayKey } from "@/lib/time";
+import { nextWorkingDay } from "@/lib/work-hours";
 import { dispatchNotification } from "@/lib/notifications/engine";
 import { notifyAdmin } from "@/lib/admin-notifications";
 import { syncVisitTaskQuietly } from "@/lib/site-visit-task-store";
@@ -10,6 +11,7 @@ import {
   CALL_ACCEPTANCE,
   CALL_DELIVERABLE,
   callDay,
+  callHourRefusal,
   callTaskNote,
   callTaskTitle,
   callTitleStart,
@@ -142,6 +144,9 @@ export async function readAnswerFor(
   const call = await callOfTask(taskId);
   if (!call) return null;
   const timeZone = await getTimezone();
+  // No call is handed in at night (lib/client-calls.ts CALL_HOURS), whatever it says.
+  const late = callHourRefusal(hourIn(timeZone));
+  if (late) return { error: late };
   const given = raw ?? { outcome: "", reason: "", visitAt: "", place: "" };
   if (state === "SUBMITTED" && call.outcome && !given.outcome) return { call, answer: null, timeZone };
   const read = readCallAnswer(given, timeZone);
@@ -262,6 +267,48 @@ export async function recordCallAnswer(
   }
   revalidatePath("/admin/site-visits");
   revalidatePath("/employee/tasks");
+}
+
+/**
+ * Nobody picked up: the job is not handed in, it moves to the next working day
+ * with the caller (2026-12-17: «وفي حال اتصلت على حدا وما رد بتترحّل التاسك معك
+ * لليوم اللي بعده»). Its state is left as it was, so it is still theirs to do;
+ * moved off today, tonight's 11:59 PM charge does not count it. The attempt and
+ * its screenshots are kept on the job, and the manager is told. The call stays
+ * open in the desk (no outcome), so the client is not handed out twice.
+ */
+export async function carryUnansweredCall(
+  employee: { id: string; name: string },
+  call: Call,
+  reason: string,
+  urls: string[],
+  note: string | null,
+  timeZone: string
+): Promise<{ day: string }> {
+  const hours = await getWorkHours();
+  const day = nextWorkingDay(hours, todayKey(timeZone));
+  const task = await prisma.assignedTask.findUnique({ where: { id: call.taskId }, select: { lastUpdateNote: true } });
+  const stamp = new Intl.DateTimeFormat("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone }).format(new Date());
+  const attempt = [`📵 ${stamp}: اتصل وما رد (${reason}). ترحّلت لـ ${day}.`, note, ...urls].filter(Boolean).join("\n");
+  await prisma.assignedTask.update({
+    where: { id: call.taskId },
+    data: {
+      startDay: dayKeyToDate(day),
+      endDay: dayKeyToDate(day),
+      lastUpdateNote: [attempt, task?.lastUpdateNote].filter(Boolean).join("\n\n").slice(0, 4000),
+      lastUpdateAt: new Date(),
+    },
+  });
+  await notifyAdmin({
+    type: "TASK_STATUS_CHANGED",
+    title: `${employee.name} rang a client — no answer`,
+    message: `${call.clientName ?? call.clientPhone}: ${reason}. The call moved to ${day}.`,
+    url: "/admin/tasks",
+    dedupeKey: `CLIENT_CALL_NO_ANSWER:${call.id}:${todayKey(timeZone)}`,
+    employeeId: employee.id,
+  }).catch(() => null);
+  refresh(call.taskId);
+  return { day };
 }
 
 function refresh(taskId: string) {

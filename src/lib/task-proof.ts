@@ -8,7 +8,7 @@ import { proofAsVisitReport } from "@/lib/site-visit-report";
 import { verifySubmission } from "@/lib/ai/verify-submission";
 import { MAX_PROOF_FILES } from "@/lib/attachments";
 import { answerNote, type RawCallAnswer } from "@/lib/client-calls";
-import { readAnswerFor, recordCallAnswer, tellDesk } from "@/lib/client-call-store";
+import { carryUnansweredCall, readAnswerFor, recordCallAnswer, tellDesk } from "@/lib/client-call-store";
 import type { TaskState } from "@/generated/prisma/enums";
 
 // Handing in finished work, whichever screen it was handed in from.
@@ -34,7 +34,8 @@ export type ProofSubject = {
 };
 
 export type ProofResult =
-  | { ok: true; submissionId: string }
+  /** `carriedTo`: a client call nobody answered, moved to that day instead of handed in (no submission). */
+  | { ok: true; submissionId: string; carriedTo?: string }
   | { ok: false; error: string };
 
 /**
@@ -98,6 +99,13 @@ export async function submitProof(
     // saveFile refuses what it will not store and says what it accepts. That
     // sentence is the useful one, so it travels rather than being swallowed.
     return { ok: false, error: error instanceof Error ? error.message : "That file could not be saved." };
+  }
+
+  // Nobody picked up: not a hand-in. The job goes to the next working day with
+  // the caller, and nothing waits for the manager (lib/client-calls.ts).
+  if (call?.answer?.outcome === "NO_ANSWER") {
+    const carried = await carryUnansweredCall(employee, call.call, call.answer.reason, urls, note, call.timeZone);
+    return { ok: true, submissionId: "", carriedTo: carried.day };
   }
 
   // The desk's appointment book is asked before the submission is written, so
