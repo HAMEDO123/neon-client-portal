@@ -1111,11 +1111,20 @@ async function notifySensitive(c, what) {
   queueTeam(`sensitive:${c.jid}`, text);
 }
 
-/** seconds after the client's message a person would answer: a first message 20–40 s, otherwise 35–75 s, plus reading/typing time for a longer reply (at most 2 min) */
+/** seconds after the client's message the reply goes out (owner, 2026-12-17, against bans:
+ *  «اول رساله خلي الرد عليها بعد دقيقتين، والرد عكل رساله بعدين من دقيقتين واكثر حسب كم رسالة صرت باعث بالوقت نفسه»):
+ *  - first message of a conversation: 2 min (120–135 s);
+ *  - every later one: 2 min + up to 30 s, + reading/typing time for a longer reply (≤ 30 s),
+ *    + 20 s for every message the number sent in the last 10 minutes, waiting in the send queue,
+ *    or other chats being answered right now — the busier the number, the slower it answers (at most 6 min). */
 function humanDelay(first, parts) {
   const rnd = (a, b) => a + Math.random() * (b - a);
+  if (first) return Math.round(rnd(120, 135));
   const len = parts.join('').length;
-  return Math.round(Math.min(120, (first ? rnd(20, 40) : rnd(35, 75)) + Math.min(30, len / 12)));
+  const now = Date.now();
+  const recent = sendTimes.filter((t) => now - t < 10 * 60e3).length;
+  const load = recent + sendQueued + Math.max(0, autoBusy.size - 1);
+  return Math.round(Math.min(360, 120 + rnd(0, 30) + Math.min(30, len / 12) + 20 * load));
 }
 /** a client asked whether he is talking to a bot: no reply, the team groups get it (once per client message) */
 async function notifyBotAsk(c) {
