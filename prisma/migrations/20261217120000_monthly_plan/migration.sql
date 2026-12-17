@@ -9,6 +9,7 @@ CREATE TABLE "PlanTask" (
     "note" TEXT,
     "acceptance" TEXT,
     "priority" "TaskPriority" NOT NULL DEFAULT 'MEDIUM',
+    "estimateHours" DOUBLE PRECISION,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PlanTask_pkey" PRIMARY KEY ("id")

@@ -1802,6 +1802,8 @@ model PlanTask {
   note       String?      @db.Text
   acceptance String?      @db.Text
   priority   TaskPriority @default(MEDIUM)
+  // How long it should take; a plan day is filled to the working hours by it.
+  estimateHours Float?
 
   createdAt DateTime @default(now())
 

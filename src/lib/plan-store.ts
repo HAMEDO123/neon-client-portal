@@ -46,6 +46,7 @@ export async function ensureTodaysPlan(now = new Date()) {
           note: row.note,
           acceptance: row.acceptance,
           priority: row.priority,
+          estimateHours: row.estimateHours,
           startDay: day,
           endDay: day,
           planTaskId: row.id,
