@@ -203,12 +203,12 @@ describe("nothing of the client's reaches the public page", () => {
 });
 
 describe("who chooses", () => {
-  it("is the team as well as the manager for a project, and the manager alone for the order and the number", () => {
+  it("is the team as well as the manager for a project and its order (2026-12-17), and the manager alone for the number", () => {
     const actions = read("src", "lib", "actions", "portfolio-actions.ts");
     const exported = actions.match(/export async function \w+/g) ?? [];
     assert.equal(exported.length, 4);
-    assert.equal(actions.split("await requireStaff();").length - 1, 2);
-    assert.equal(actions.split("await requireAdmin();").length - 1, 2);
+    assert.equal(actions.split("await requireStaff();").length - 1, 3);
+    assert.equal(actions.split("await requireAdmin();").length - 1, 1);
   });
   it("puts the project tab in both portals, the same module in each", () => {
     assert.match(read("src", "components", "admin", "project-tabs.tsx"), /\{ key: "portfolio", label: "Portfolio" \}/);

@@ -22,6 +22,7 @@ export type PortfolioResult = { ok: boolean; message: string } | null;
 function refresh(projectId?: string) {
   revalidatePath(PORTFOLIO_PATH, "layout");
   revalidatePath("/admin/portfolio");
+  revalidatePath("/employee/projects/portfolio");
   if (projectId) refreshProject(projectId, { tab: "portfolio" });
 }
 
@@ -98,9 +99,9 @@ export async function savePortfolio(projectId: string, _before: PortfolioResult,
   };
 }
 
-/** Move a shown project one place up or down the portfolio. */
+/** Move a shown project one place up or down the portfolio. The team's too since 2026-12-17. */
 export async function movePortfolio(projectId: string, direction: -1 | 1) {
-  await requireAdmin();
+  await requireStaff();
   const shown = await prisma.project.findMany({
     where: { portfolioShown: true },
     orderBy: [{ portfolioOrder: "asc" }, { updatedAt: "desc" }],

@@ -58,8 +58,8 @@ const EXPECTED: Record<string, { admin: number; staff: number }> = {
   // Mixed on purpose — see NAMED below, which is the part that matters.
   "project-actions.ts": { admin: 1, staff: 7 },
   "whatsapp-actions.ts": { admin: 6, staff: 1 },
-  // A project on the portfolio or off it is the team's; the order and the number are the manager's.
-  "portfolio-actions.ts": { admin: 2, staff: 2 },
+  // A project on the portfolio or off it, and its order (2026-12-17), are the team's; the number is the manager's.
+  "portfolio-actions.ts": { admin: 1, staff: 3 },
   // The manager's alone.
   "analytics-actions.ts": { admin: 1, staff: 0 },
   "admin-alert-actions.ts": { admin: 1, staff: 0 },
@@ -118,8 +118,8 @@ const NAMED: Record<string, { file: string; guard: string; why: string }> = {
   },
   movePortfolio: {
     file: "portfolio-actions.ts",
-    guard: ADMIN,
-    why: "the order the work is shown in is the manager's",
+    guard: STAFF,
+    why: "the team orders the portfolio too (2026-12-17)",
   },
   savePortfolioContact: {
     file: "portfolio-actions.ts",

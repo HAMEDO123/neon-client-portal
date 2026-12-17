@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Building2, Plus } from "lucide-react";
+import { Building2, GalleryHorizontalEnd, Plus } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireEmployee } from "@/lib/employee-session";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -38,6 +38,14 @@ export default async function EmployeeProjectsPage() {
             Add drawings, documents and photos. Anything you add goes onto the client&apos;s page straight away.
           </p>
         </div>
+        <div className="flex shrink-0 items-center gap-2">
+        <Link
+          href="/employee/projects/portfolio"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-ink/15 px-3.5 py-2 text-xs font-semibold text-ink"
+        >
+          <GalleryHorizontalEnd size={14} strokeWidth={2.25} />
+          Portfolio
+        </Link>
         <Link
           href="/employee/projects/new"
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 py-2 text-xs font-semibold text-bg"
@@ -45,6 +53,7 @@ export default async function EmployeeProjectsPage() {
           <Plus size={14} strokeWidth={2.5} />
           New
         </Link>
+        </div>
       </div>
 
       {projects.length === 0 ? (
