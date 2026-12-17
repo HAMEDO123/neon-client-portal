@@ -49,7 +49,7 @@ describe("a plan job sent back by itself", () => {
 
   it("waits before sending back, and never sends back a proof that has a newer part", () => {
     const review = readFileSync(join(__dirname, "../src/lib/submission-review.ts"), "utf8");
-    assert.match(review, /RETURN_GRACE_MS = 10 \* 60 \* 1000/);
+    assert.match(review, /RETURN_GRACE_MS = 5 \* 60 \* 1000/);
     assert.match(review, /setTimeout\(resolve, graceMs\)/);
     assert.match(review, /if \(newer > 0\) return false;/);
   });

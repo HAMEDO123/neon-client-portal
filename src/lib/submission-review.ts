@@ -179,7 +179,7 @@ export async function sendBack(submissionId: string, reason: string | null, acto
 }
 
 /** How long a proof is left to be completed before it can be sent back by itself. */
-export const RETURN_GRACE_MS = 10 * 60 * 1000;
+export const RETURN_GRACE_MS = 5 * 60 * 1000;
 
 /** The outcomes of a check that send a plan job back by itself. */
 export function returnsByItself(outcome: Outcome): boolean {
