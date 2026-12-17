@@ -195,7 +195,11 @@ async function run(request: Request) {
   // 11:00: everybody's count of today's tasks, after today's routines and plan
   // jobs are made above (lib/day-tasks-notice.ts).
   if (forced === "daytasks" || !forced) {
-    ran.dayTasks = await runDayTasksNotice(new Date(), forced === "daytasks").catch((error) => ({
+    ran.dayTasks = await runDayTasksNotice(
+      new Date(),
+      forced === "daytasks",
+      (forced === "daytasks" && url.searchParams.get("employee")) || undefined
+    ).catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));
   }
