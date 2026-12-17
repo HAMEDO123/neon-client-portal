@@ -186,13 +186,38 @@ export function returnsByItself(outcome: Outcome): boolean {
   return outcome === "changes-requested" || outcome === "clarification-required";
 }
 
-/** What the person is told is missing, one line per thing, from the check. */
+const clip = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text);
+
+/**
+ * What the person is told when the job comes back by itself — in detail, in
+ * Arabic, as the team reads it (2026-12-17, the owner: "when you send back a
+ * task that is not complete explain why and what they should do by detail").
+ * For every item short of met: what was asked, what the check saw in what was
+ * sent, what is missing, and what to send; then how to hand it in again.
+ */
 export function returnReason(checks: CriterionCheck[]): string {
-  const lines = [
-    ...gapsFrom(checks).map((gap) => `• ${gap.required}: ${gap.gap}`),
-    ...questionsFrom(checks).map((question) => `• ${question.required}: ${question.question}`),
-  ];
-  return `Sent back automatically — the proof does not show:\n${lines.join("\n")}`.slice(0, 500);
+  const short = checks.filter((check) => check.verdict === "not-met" || check.verdict === "partly" || check.verdict === "cannot-tell");
+  const gaps = new Map(gapsFrom(checks).map((gap) => [gap.required, gap.gap]));
+  const asks = new Map(questionsFrom(checks).map((question) => [question.required, question.question]));
+  const items = short.map((check, index) => {
+    const missing = gaps.get(check.required) ?? asks.get(check.required) ?? "ما في إشي بالإثبات بيبيّن هاد.";
+    return [
+      `${index + 1}) المطلوب: ${clip(check.required, 200)}`,
+      check.evidence ? `   اللي شفناه باللي بعتته: ${clip(check.evidence, 220)}` : "   اللي شفناه باللي بعتته: ما في إشي بيخص هاد البند.",
+      `   الناقص: ${clip(missing, 220)}`,
+      `   شو تعمل: ابعت صورة أو سكرين شوت بتبيّن بوضوح: ${clip(check.required, 160)}.`,
+    ].join("\n");
+  });
+  const done = checks.filter((check) => check.verdict === "met").length;
+  return [
+    `رجعت المهمة لحالها لأنه الإثبات ناقص ${short.length === 1 ? "ببند واحد" : `بـ ${short.length} بنود`}${done ? ` (و${done} ${done === 1 ? "بند تمام" : "بنود تمام"})` : ""}:`,
+    "",
+    ...items,
+    "",
+    "كيف تكمّلها: ارفع اللي ناقص على نفس المهمة. الصور اللي بعتتها قبل بتنحسب مع الجديدة، فما في داعي تعيدها. ولازم تنبعت قبل 11:59 الليل.",
+  ]
+    .join("\n")
+    .slice(0, 2000);
 }
 
 /**

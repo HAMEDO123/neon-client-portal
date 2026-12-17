@@ -306,7 +306,7 @@ export async function AssignedTaskDetail({
                     {formatDayIn(timezone, submission.createdAt)} · {formatTimeIn(timezone, submission.createdAt)}
                   </p>
                   {submission.reviewNote && (
-                    <p dir="auto" className="mt-1 text-sm text-ink/70">
+                    <p dir="auto" className="mt-1 whitespace-pre-line text-sm text-ink/70">
                       {submission.reviewNote}
                     </p>
                   )}

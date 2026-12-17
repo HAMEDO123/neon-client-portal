@@ -17,16 +17,21 @@ describe("a plan job sent back by itself", () => {
     assert.equal(returnsByItself("accepted"), false);
   });
 
-  it("says what is missing, one line each", () => {
+  it("says in detail what was asked, what was seen, what is missing and what to do", () => {
     const reason = returnReason([
       { required: "A SketchUp screenshot of the whole model", evidence: "a PDF page", verdict: "not-met", gap: "No SketchUp window." },
       { required: "At least 4 renders", evidence: null, verdict: "cannot-tell", gap: "Send the renders." },
       { required: "Looks good", evidence: null, verdict: "met", gap: null },
     ]);
-    assert.match(reason, /A SketchUp screenshot of the whole model: No SketchUp window\./);
-    assert.match(reason, /At least 4 renders: Send the renders\./);
-    assert.doesNotMatch(reason, /Looks good/);
-    assert.ok(reason.length <= 500);
+    assert.match(reason, /1\) المطلوب: A SketchUp screenshot of the whole model/);
+    assert.match(reason, /اللي شفناه باللي بعتته: a PDF page/);
+    assert.match(reason, /الناقص: No SketchUp window\./);
+    assert.match(reason, /2\) المطلوب: At least 4 renders/);
+    assert.match(reason, /الناقص: Send the renders\./);
+    assert.match(reason, /شو تعمل:/);
+    assert.match(reason, /كيف تكمّلها: ارفع اللي ناقص على نفس المهمة/);
+    assert.doesNotMatch(reason, /المطلوب: Looks good/);
+    assert.ok(reason.length <= 2000);
   });
 
   it("is limited to plan jobs still waiting, and runs after the check is stored", () => {
