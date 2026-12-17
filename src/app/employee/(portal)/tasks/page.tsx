@@ -30,6 +30,7 @@ import {
 // work that is late are each one press away instead of one mixed list.
 // "Completed" rather than "Done": it is the word on the cards below.
 const FILTERS: { key: TaskFilter; label: string }[] = [
+  { key: "today", label: "Today" },
   { key: "open", label: "Open" },
   { key: "progress", label: "In progress" },
   { key: "review", label: "Sent for review" },
@@ -40,6 +41,10 @@ const FILTERS: { key: TaskFilter; label: string }[] = [
 
 // What an empty list says, which depends on what was asked for.
 const EMPTY: Record<TaskFilter, { title: string; description: string }> = {
+  today: {
+    title: "Nothing left for today",
+    description: "Everything due today is sent or done. Work you have sent in is under Sent for review.",
+  },
   // Not "no tasks assigned": somebody whose work is all with the manager has
   // plenty assigned, and none of it is theirs to do right now.
   open: {
@@ -143,6 +148,7 @@ export default async function EmployeeTasksPage({
     due: task.endKey,
     state: task.state,
     late: isLate(task.state, task.endKey, today),
+    dueToday: task.endKey === today,
   }));
 
   const counts = countByFilter(everything);

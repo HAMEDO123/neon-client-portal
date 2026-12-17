@@ -8,13 +8,25 @@
 // Pure, because "late" decides what somebody is told they are behind on, and
 // because both sides read it: the team's own list and the manager's week.
 
-export const TASK_FILTERS = ["open", "progress", "review", "late", "done", "all"] as const;
+export const TASK_FILTERS = ["today", "open", "progress", "review", "late", "done", "all"] as const;
 export type TaskFilter = (typeof TASK_FILTERS)[number];
 
 type State = "TODO" | "IN_PROGRESS" | "SUBMITTED" | "DONE" | "TOMORROW";
 
 /** What a list needs to know about one task to place it. */
-export type Filterable = { state: State; late: boolean };
+export type Filterable = { state: State; late: boolean; dueToday?: boolean };
+
+/**
+ * Today: due today and still this person's to do — not sent for review, not
+ * approved. The 11:00 notification counts exactly these and opens this list
+ * (2026-12-17: «اشعار يومي لكل موظف بعدد التاسكات الي عليه عالساعه 11، وبس
+ * يكبس عالاشعار يوديه عتاسكات اليوم»), so the number in it and the number on
+ * the button agree. A list that does not know the day (`dueToday` unset)
+ * shows nothing under it.
+ */
+export function isTodaysWork(state: State, dueDayKey: string | null | undefined, todayKey: string) {
+  return state !== "DONE" && state !== "SUBMITTED" && dueDayKey === todayKey;
+}
 
 /**
  * The filter a URL names. Anything unreadable is the fallback rather than an
@@ -56,6 +68,8 @@ export function matchesFilter(item: Filterable, filter: TaskFilter) {
   switch (filter) {
     case "all":
       return true;
+    case "today":
+      return item.dueToday === true && item.state !== "DONE" && item.state !== "SUBMITTED";
     case "open":
       return item.state !== "DONE" && item.state !== "SUBMITTED" && !item.late;
     case "progress":
@@ -71,7 +85,7 @@ export function matchesFilter(item: Filterable, filter: TaskFilter) {
 
 /** How many tasks each filter would show, for the number on its button. */
 export function countByFilter(items: readonly Filterable[]): Record<TaskFilter, number> {
-  const counts = { open: 0, progress: 0, review: 0, late: 0, done: 0, all: 0 };
+  const counts = { today: 0, open: 0, progress: 0, review: 0, late: 0, done: 0, all: 0 };
   for (const item of items) {
     for (const filter of TASK_FILTERS) {
       if (matchesFilter(item, filter)) counts[filter] += 1;

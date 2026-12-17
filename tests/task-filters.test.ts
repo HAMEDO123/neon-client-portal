@@ -88,7 +88,7 @@ describe("the filters", () => {
     for (const filter of TASK_FILTERS) {
       assert.equal(counts[filter], items.filter((item) => matchesFilter(item, filter)).length, filter);
     }
-    assert.deepEqual(countByFilter([]), { open: 0, progress: 0, review: 0, late: 0, done: 0, all: 0 });
+    assert.deepEqual(countByFilter([]), { today: 0, open: 0, progress: 0, review: 0, late: 0, done: 0, all: 0 });
   });
 
   it("are read from a URL without ever showing an empty page for a bad one", () => {
