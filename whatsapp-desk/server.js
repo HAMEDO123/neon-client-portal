@@ -1082,6 +1082,14 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 // a website link inside a sentence (RTL text, a dot after it) is often not tappable on WhatsApp:
 // keep the sentence without it and send the link alone as the next message
 const LINK_RE = /(?:https?:\/\/)?(?:www\.)?((?:[a-z0-9-]+\.)+(?:com|net|org|jo|io|co)(?:\/[^\s،,]*)?)/gi;
+// what a client says when he wants to see our work or asks for a link
+const ASK_LINK_RE = /(شغل|أعمال|اعمال|نماذج|نموذج|سابق|صور|تصاميم|تصميم(ات)?كم|مخطط|بورتفوليو|بورتفيليو|portfolio|موقع|ويب|رابط|لينك|link|site|web|انستا|انستغرام|instagram|فيس|facebook|بيج|صفحت|اشوف|أشوف|نشوف|بشوف|وريني|ورجيني|فرجيني|ابعتلي|ابعثلي)/i;
+/** did the client, in his messages since our last one (or his last three), ask to see our work or for a link */
+function askedForLink(c) {
+  const since = c.messages.slice(c.messages.map((m) => !!m.fromMe).lastIndexOf(true) + 1).filter((m) => !m.fromMe);
+  const mine = since.length ? since : c.messages.filter((m) => !m.fromMe).slice(-3);
+  return mine.some((m) => ASK_LINK_RE.test(String(m.text || '')));
+}
 function linkOwnMessage(parts) {
   const out = [];
   for (const p of parts) {
@@ -1343,6 +1351,11 @@ const saveAppts = () => fs.writeFileSync(APPTS_FILE, JSON.stringify(appts, null,
 const SLOT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 // times are Jordan wall-clock strings "YYYY-MM-DDTHH:MM"; compared as plain minutes
 const slotMin = (s) => Date.parse(s + ':00Z') / 60000;
+/** 23:00–08:00 in Amman: the desk does not answer by itself (anti-ban) */
+function isNightNow() {
+  const h = Number(ammanNow().slice(11, 13));
+  return h >= 23 || h < 8;
+}
 function ammanNow() {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Amman', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date()).map((x) => [x.type, x.value]));
@@ -1627,6 +1640,12 @@ async function runAuto(jid) {
   if (!last || last.fromMe) return;                                  // already answered
   if (last.transcribing) return;                                     // its transcript will schedule the reply
   if (nowS() - (lastManualAt.get(jid) || 0) < AUTO.manualPauseSec) return; // owner is handling it
+  // no automatic replies from 11 PM to 8 AM (2026-12-17, anti-ban: a company does not answer in two minutes at 3 AM);
+  // the chat is flagged for the team, so it is in the morning list
+  if (!force && isNightNow()) {
+    console.log(new Date().toISOString(), 'auto: night, left for the team', c.name || jid);
+    return needsYou(c, 'رسالة بالليل (11 المسا – 8 الصبح): ما في رد تلقائي، ردّوا عليه الصبح');
+  }
   const touchy = sensitiveHit(c);
   if (touchy) {
     console.log(new Date().toISOString(), 'auto: sensitive (' + touchy + '), team told', c.name || jid);
@@ -1700,6 +1719,13 @@ async function runAuto(jid) {
     const parts = linkOwnMessage((Array.isArray(out.messages) ? out.messages : [out.text || ''])
       .map((s) => String(s || '').trim()).filter(Boolean)).slice(0, 6);
     for (let i = 0; i < parts.length; i++) if (!/^https?:\/\//.test(parts[i])) parts[i] = parts[i].replace(/(?<!\.)\.\s*$/, '').trim();
+    // links only when the client asked to see our work or for a link (2026-12-17, anti-ban: links to new contacts read as spam)
+    if (!force && parts.some((p) => /https?:\/\//.test(p)) && !askedForLink(c)) {
+      const kept = parts.filter((p) => !/^https?:\/\/\S+$/.test(p)).map((p) => p.replace(/https?:\/\/\S+/g, '').replace(/\s{2,}/g, ' ').trim()).filter(Boolean);
+      console.log(new Date().toISOString(), 'auto: link dropped (not asked for)', c.name || jid);
+      parts.splice(0, parts.length, ...kept);
+      if (!parts.length) return needsYou(c, 'الرد كان رابط بس، والزبون ما طلبه: ما انبعت إشي');
+    }
     // at most two messages in a row (2026-12-17, anti-ban): everything before the last is joined into the first
     if (parts.length > 2) parts.splice(0, parts.length - 1, parts.slice(0, -1).join('\n'));
     const text = parts.join('\n');
