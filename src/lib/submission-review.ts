@@ -218,8 +218,17 @@ export async function returnIfShort(
   // Never send back a proof that is still arriving (2026-12-17, the owner: «تأكد منيح من الصور عشان ما
   // تنحسبله مش معموله وهو مخلصها»). Wait, then send back only if this is still the newest proof for the
   // job and still waiting: a later part is checked with this one (verify-submission gathers them) and
-  // decides on its own. A restart in between leaves it to the manager, which is the safe side.
+  // decides on its own. A restart in between is picked up by `sweepShortProofs` on the next scheduler pass.
   await new Promise((resolve) => setTimeout(resolve, graceMs));
+  return sendBackIfStillShort(submissionId, returnReason(checks));
+}
+
+/**
+ * The second half of `returnIfShort`, after the wait: still waiting, still the
+ * newest proof for its job — then claimed (PENDING → REJECTED in one write, so
+ * the timer and the sweep can never both send it back) and sent back.
+ */
+async function sendBackIfStillShort(submissionId: string, reason: string) {
   const submission = await prisma.taskSubmission.findUnique({
     where: { id: submissionId },
     select: { status: true, createdAt: true, assignedTaskId: true },
@@ -230,7 +239,45 @@ export async function returnIfShort(
   });
   if (newer > 0) return false;
 
-  const sent = await sendBack(submissionId, returnReason(checks), "system");
+  const claimed = await prisma.taskSubmission.updateMany({
+    where: { id: submissionId, status: "PENDING" },
+    data: { status: "REJECTED" },
+  });
+  if (claimed.count === 0) return false;
+
+  const sent = await sendBack(submissionId, reason, "system");
   await sent.tell().catch(() => {});
   return true;
+}
+
+/**
+ * Proofs sent from this moment on are swept; older ones waiting today were
+ * left to the manager on purpose (Salem's of 2026-12-17, 19:01).
+ */
+export const SWEEP_FROM = new Date("2026-12-17T17:45:00Z");
+
+/**
+ * The scheduler's half of the automatic send-back (2026-12-17: a rebuild of
+ * the site in the middle of the wait lost Salem's). Every pass looks for plan
+ * jobs' proofs the check found short, still waiting, older than the wait and
+ * no older than a day, and finishes what the timer would have done — with the
+ * reason rebuilt from the checks stored for that proof.
+ */
+export async function sweepShortProofs(now = new Date(), graceMs = RETURN_GRACE_MS) {
+  const since = new Date(Math.max(SWEEP_FROM.getTime(), now.getTime() - 24 * 3600_000));
+  const waiting = await prisma.taskSubmission.findMany({
+    where: {
+      status: "PENDING",
+      outcome: { in: ["changes-requested", "clarification-required"] },
+      createdAt: { gte: since, lte: new Date(now.getTime() - graceMs) },
+      assignedTask: { planTaskId: { not: null } },
+    },
+    select: { id: true, checks: { orderBy: { createdAt: "asc" }, select: { required: true, evidence: true, verdict: true, gap: true } } },
+  });
+  let sent = 0;
+  for (const row of waiting) {
+    const checks = row.checks.map((check) => ({ ...check, verdict: check.verdict as CriterionCheck["verdict"] }));
+    if (await sendBackIfStillShort(row.id, returnReason(checks)).catch(() => false)) sent += 1;
+  }
+  return { looked: waiting.length, sent };
 }

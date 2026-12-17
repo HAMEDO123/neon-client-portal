@@ -14,6 +14,7 @@ import { runDiskAlert } from "@/lib/notifications/disk-events";
 import { ensureTodaysRoutines } from "@/lib/routine-store";
 import { ensureTodaysPlan } from "@/lib/plan-store";
 import { runDayTasksNotice } from "@/lib/notifications/day-tasks-events";
+import { sweepShortProofs } from "@/lib/submission-review";
 import { getTimezone, setSetting } from "@/lib/settings";
 import { hourIn } from "@/lib/time";
 import { cronStampKey, cronStampValue } from "@/lib/status";
@@ -192,6 +193,14 @@ async function run(request: Request) {
   // eight, and an hour's pay for each job due today and still not handed in at
   // nine. Every message and every charge is keyed, so overlapping passes say
   // and charge each thing once. It reports rather than throws.
+  // Plan jobs whose proof was found short and whose send-back a restart
+  // interrupted (lib/submission-review.ts `sweepShortProofs`).
+  if (forced === "returns" || !forced) {
+    ran.returns = await sweepShortProofs(new Date()).catch((error) => ({
+      error: error instanceof Error ? error.message : String(error),
+    }));
+  }
+
   // 11:00: everybody's count of today's tasks, after today's routines and plan
   // jobs are made above (lib/day-tasks-notice.ts).
   if (forced === "daytasks" || !forced) {

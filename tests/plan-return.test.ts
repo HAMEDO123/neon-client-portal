@@ -54,3 +54,10 @@ describe("a plan job sent back by itself", () => {
     assert.match(review, /if \(newer > 0\) return false;/);
   });
 });
+
+it("a send-back a restart interrupted is finished by the scheduler, once", () => {
+  const review = readFileSync("src/lib/submission-review.ts", "utf8");
+  assert.match(review, /export async function sweepShortProofs/);
+  assert.match(review, /where: \{ id: submissionId, status: "PENDING" \},\s*data: \{ status: "REJECTED" \}/);
+  assert.match(readFileSync("src/app/api/cron/notifications/route.ts", "utf8"), /ran\.returns = await sweepShortProofs/);
+});
