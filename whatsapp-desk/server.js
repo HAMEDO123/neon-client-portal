@@ -157,6 +157,47 @@ async function waVersion() {
   return cachedVersion || undefined; // undefined = library default
 }
 
+// ---------- send guard (anti-ban) ----------
+// 0775880677 was banned on 2026-12-16. From then on (owner, 2026-12-17: «كل مسج عن التاني 5-6 ثواني أكتر يمكن شوي،
+// وإذا في 3-4-5 بيبعتوا بنفس الوقت يستنى ما يردش عليهم دايركت مع بعض») EVERY message the desk sends — auto replies,
+// follow-ups, group alerts, manual sends — goes through one queue on the socket itself, so no code path can skip it:
+//   • one message at a time, never two in parallel;
+//   • at least 6–10 s (random) after the previous message;
+//   • moving to a different chat adds another 8–16 s, so several clients writing together get answered one by one;
+//   • a ceiling of SEND_GUARD.perHour messages per rolling hour: beyond it the queue waits instead of sending.
+const SEND_GUARD = { minGapMs: 6000, jitterMs: 4000, switchMinMs: 8000, switchJitterMs: 8000, perHour: 60 };
+const rnd = (n) => Math.floor(Math.random() * n);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let sendChain = Promise.resolve();
+let sendQueued = 0;
+let lastSendAt = 0;
+let lastSendJid = null;
+const sendTimes = []; // ms timestamps of the last hour's sends
+function sendDelay(jid, now) {
+  let wait = lastSendAt ? lastSendAt + SEND_GUARD.minGapMs + rnd(SEND_GUARD.jitterMs) - now : 0;
+  if (lastSendJid && jid !== lastSendJid) wait += SEND_GUARD.switchMinMs + rnd(SEND_GUARD.switchJitterMs);
+  while (sendTimes.length && now - sendTimes[0] > 3600e3) sendTimes.shift();
+  if (sendTimes.length >= SEND_GUARD.perHour) wait = Math.max(wait, sendTimes[0] + 3600e3 - now + 1000);
+  return Math.max(0, wait);
+}
+function guardSends(s) {
+  const raw = s.sendMessage.bind(s);
+  s.sendMessage = (jid, content, opts) => {
+    sendQueued++;
+    const job = sendChain.then(async () => {
+      const wait = sendDelay(jid, Date.now());
+      if (wait > 0) {
+        if (wait > 20e3 || sendQueued > 1) console.log(new Date().toISOString(), `send guard: waiting ${Math.round(wait / 1000)} s (${sendQueued} in queue)`);
+        await sleep(wait);
+      }
+      try { return await raw(jid, content, opts); }
+      finally { lastSendAt = Date.now(); lastSendJid = jid; sendTimes.push(lastSendAt); }
+    });
+    sendChain = job.catch(() => {}).finally(() => { sendQueued--; });
+    return job;
+  };
+}
+
 async function startWA() {
   const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH);
   const version = await waVersion();
@@ -169,6 +210,7 @@ async function startWA() {
     syncFullHistory: false,
     getMessage: async (key) => rawMsgs.get(key.id),
   });
+  guardSends(mySock);
   sock = mySock;
   sock.ev.on('creds.update', saveCreds);
 
