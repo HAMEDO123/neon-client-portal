@@ -12,6 +12,7 @@ import { runLocationKeeper } from "@/lib/notifications/location-keeper";
 import { runTaskCutoffs } from "@/lib/notifications/task-cutoff-events";
 import { runDiskAlert } from "@/lib/notifications/disk-events";
 import { ensureTodaysRoutines } from "@/lib/routine-store";
+import { ensureTodaysPlan } from "@/lib/plan-store";
 import { getTimezone, setSetting } from "@/lib/settings";
 import { hourIn } from "@/lib/time";
 import { cronStampKey, cronStampValue } from "@/lib/status";
@@ -175,6 +176,13 @@ async function run(request: Request) {
   // makes nothing. Before the cutoffs below, so a routine is among what is due.
   if (forced === "routines" || !forced) {
     ran.routines = await ensureTodaysRoutines(new Date()).catch((error) => ({
+      error: error instanceof Error ? error.message : String(error),
+    }));
+  }
+
+  // The monthly plan (lib/plan-store.ts): today's plan jobs, the same way.
+  if (forced === "plan" || forced === "routines" || !forced) {
+    ran.plan = await ensureTodaysPlan(new Date()).catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));
   }

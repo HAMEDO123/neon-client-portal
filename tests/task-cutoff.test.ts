@@ -205,7 +205,8 @@ describe("answering a review", () => {
   // phone notification of the one before it.
   it("does not wait on the person's phone", () => {
     const actions = read("src", "lib", "actions", "submission-actions.ts");
-    assert.equal((actions.match(/after\(\(\) =>\n\s+dispatchNotification\(/g) ?? []).length, 2);
+    assert.equal((actions.match(/after\(\(\) =>\n\s+dispatchNotification\(/g) ?? []).length, 1);
+    assert.match(actions, /after\(\(\) => sent\.tell\(\)/);
     assert.equal(/await dispatchNotification\(\{\n\s+employeeId: submission\.employeeId/.test(actions), false);
   });
 
@@ -220,7 +221,7 @@ describe("a job sent back is due again", () => {
   it("from 2026-11-20, not on the 19th", () => {
     assert.equal(redeploysOn("2026-11-19"), false);
     assert.equal(redeploysOn("2026-11-20"), true);
-    const actions = readFileSync(join(process.cwd(), "src", "lib", "actions", "submission-actions.ts"), "utf8");
+    const actions = readFileSync(join(process.cwd(), "src", "lib", "submission-review.ts"), "utf8");
     assert.match(actions, /if \(!redeploysOn\(todayKey\)\) return null;/);
   });
 
@@ -256,7 +257,9 @@ describe("being sent back cost an hour, there and then, on 2026-11-19 only", () 
 
   it("is charged by rejectSubmission, once per sending-back", () => {
     const actions = readFileSync(join(process.cwd(), "src", "lib", "actions", "submission-actions.ts"), "utf8");
-    const body = actions.slice(actions.indexOf("export async function rejectSubmission("));
+    assert.match(actions.slice(actions.indexOf("export async function rejectSubmission(")), /sendBack\(submissionId, reason, "manager"\)/);
+    const review = readFileSync(join(process.cwd(), "src", "lib", "submission-review.ts"), "utf8");
+    const body = review.slice(review.indexOf("export async function sendBack("));
     assert.match(body.slice(0, 2500), /chargeSentBack\(\{\s*submissionId: submission\.id/);
     // The key the first of these were written under by hand.
     assert.equal(sentBackDedupe("s1"), "REJECTED:s1");

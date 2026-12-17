@@ -39,7 +39,9 @@ describe("a job sent back reads Rejected", () => {
   // Due again before 12 AM the day it was sent back; sent back after the
   // 10:59 PM warning, the rejection is the warning, so the charge still lands.
   it("warns somebody sent back after the evening warning", () => {
-    const actions = read("src", "lib", "actions", "submission-actions.ts");
+    // The sending back lives in lib/submission-review.ts, shared with the
+    // check that returns a plan job by itself.
+    const actions = read("src", "lib", "submission-review.ts");
     assert.match(actions, />= WARN_MINUTES\) \{\s*await dispatchNotification\(\{\s*employeeId,\s*type: "WARNING",\s*\.\.\.warningCopy\(1\)/);
     assert.match(actions, /dedupeKey: warningKey\(employeeId, todayKey\)/);
   });

@@ -1,0 +1,40 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { returnReason, returnsByItself } from "../src/lib/submission-review";
+
+// A monthly-plan job's proof is sent back by itself when the check finds it
+// short (2026-12-17). What must hold: only a gap or a proof that does not show
+// it sends back, never a taste call; the person is told what is missing; and
+// only plan jobs are touched.
+
+describe("a plan job sent back by itself", () => {
+  it("sends back on a gap or on a proof that does not show it, never on a taste call", () => {
+    assert.equal(returnsByItself("changes-requested"), true);
+    assert.equal(returnsByItself("clarification-required"), true);
+    assert.equal(returnsByItself("human-review"), false);
+    assert.equal(returnsByItself("accepted"), false);
+  });
+
+  it("says what is missing, one line each", () => {
+    const reason = returnReason([
+      { required: "A SketchUp screenshot of the whole model", evidence: "a PDF page", verdict: "not-met", gap: "No SketchUp window." },
+      { required: "At least 4 renders", evidence: null, verdict: "cannot-tell", gap: "Send the renders." },
+      { required: "Looks good", evidence: null, verdict: "met", gap: null },
+    ]);
+    assert.match(reason, /A SketchUp screenshot of the whole model: No SketchUp window\./);
+    assert.match(reason, /At least 4 renders: Send the renders\./);
+    assert.doesNotMatch(reason, /Looks good/);
+    assert.ok(reason.length <= 500);
+  });
+
+  it("is limited to plan jobs still waiting, and runs after the check is stored", () => {
+    const review = readFileSync(join(__dirname, "../src/lib/submission-review.ts"), "utf8");
+    assert.match(review, /status !== "PENDING" \|\| !submission\.assignedTask\?\.planTaskId/);
+    const verify = readFileSync(join(__dirname, "../src/lib/ai/verify-submission.ts"), "utf8");
+    assert.ok(
+      verify.indexOf("await store(submissionId, checks, outcome)") < verify.indexOf("returnIfShort(submissionId, outcome, checks)")
+    );
+  });
+});

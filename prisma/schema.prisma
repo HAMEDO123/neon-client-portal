@@ -508,6 +508,7 @@ model ProjectActivity {
 // gets one column group on the task board.
 model Employee {
   routines   RoutineTask[]
+  planTasks  PlanTask[]
   deductions Deduction[]
   id         String        @id @default(cuid())
   name       String
@@ -1786,6 +1787,30 @@ model RoutineTask {
   @@index([employeeId, active])
 }
 
+// One job of the monthly plan: who, which day, what, and what the proof must
+// show. Becomes that day's ordinary AssignedTask on the first scheduler pass of
+// the day (lib/plan-store.ts), so the list, proof, the 11:59 PM rule and the
+// phone app need nothing new.
+model PlanTask {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  day        DateTime     @db.Date
+  position   Int          @default(0)
+  title      String
+  note       String?      @db.Text
+  acceptance String?      @db.Text
+  priority   TaskPriority @default(MEDIUM)
+
+  createdAt DateTime @default(now())
+
+  job AssignedTask?
+
+  @@index([day])
+  @@index([employeeId, day])
+}
+
 // Money taken off somebody's pay for a stated reason, one row each.
 //
 // SalaryAdjustment is one row per person, month and kind — right for a figure
@@ -1957,6 +1982,13 @@ model AssignedTask {
   // day — the index is what makes "today's" safe to ask for on every pass.
   routineId String?
   routine   RoutineTask? @relation(fields: [routineId], references: [id], onDelete: SetNull)
+
+  // The day of the monthly plan this job is (lib/plan-store.ts). Released on
+  // its day like a routine. A plan job's proof is checked against its own
+  // "counts as done when", and when the check finds something missing the job
+  // is sent back by itself (lib/submission-review.ts) — no manager in between.
+  planTaskId String?   @unique
+  planTask   PlanTask? @relation(fields: [planTaskId], references: [id], onDelete: SetNull)
 
   // Money taken off for it (lib/deductions.ts): not handed in by the hour.
   deductions Deduction[]
