@@ -178,6 +178,9 @@ export async function sendBack(submissionId: string, reason: string | null, acto
   return { submission, tell };
 }
 
+/** How long a proof is left to be completed before it can be sent back by itself. */
+export const RETURN_GRACE_MS = 10 * 60 * 1000;
+
 /** The outcomes of a check that send a plan job back by itself. */
 export function returnsByItself(outcome: Outcome): boolean {
   return outcome === "changes-requested" || outcome === "clarification-required";
@@ -199,13 +202,33 @@ export function returnReason(checks: CriterionCheck[]): string {
  * still waiting, and only a definite gap or something the proof does not
  * show — "needs-human" (taste, quality) still waits for the manager.
  */
-export async function returnIfShort(submissionId: string, outcome: Outcome, checks: CriterionCheck[]) {
+export async function returnIfShort(
+  submissionId: string,
+  outcome: Outcome,
+  checks: CriterionCheck[],
+  graceMs = RETURN_GRACE_MS
+) {
   if (!returnsByItself(outcome)) return false;
-  const submission = await prisma.taskSubmission.findUnique({
+  const first = await prisma.taskSubmission.findUnique({
     where: { id: submissionId },
     select: { status: true, assignedTask: { select: { planTaskId: true } } },
   });
-  if (!submission || submission.status !== "PENDING" || !submission.assignedTask?.planTaskId) return false;
+  if (!first || first.status !== "PENDING" || !first.assignedTask?.planTaskId) return false;
+
+  // Never send back a proof that is still arriving (2026-12-17, the owner: «تأكد منيح من الصور عشان ما
+  // تنحسبله مش معموله وهو مخلصها»). Wait, then send back only if this is still the newest proof for the
+  // job and still waiting: a later part is checked with this one (verify-submission gathers them) and
+  // decides on its own. A restart in between leaves it to the manager, which is the safe side.
+  await new Promise((resolve) => setTimeout(resolve, graceMs));
+  const submission = await prisma.taskSubmission.findUnique({
+    where: { id: submissionId },
+    select: { status: true, createdAt: true, assignedTaskId: true },
+  });
+  if (!submission || submission.status !== "PENDING" || !submission.assignedTaskId) return false;
+  const newer = await prisma.taskSubmission.count({
+    where: { assignedTaskId: submission.assignedTaskId, id: { not: submissionId }, createdAt: { gt: submission.createdAt } },
+  });
+  if (newer > 0) return false;
 
   const sent = await sendBack(submissionId, returnReason(checks), "system");
   await sent.tell().catch(() => {});

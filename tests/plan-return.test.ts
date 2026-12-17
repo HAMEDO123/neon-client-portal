@@ -31,7 +31,7 @@ describe("a plan job sent back by itself", () => {
 
   it("is limited to plan jobs still waiting, and runs after the check is stored", () => {
     const review = readFileSync(join(__dirname, "../src/lib/submission-review.ts"), "utf8");
-    assert.match(review, /status !== "PENDING" \|\| !submission\.assignedTask\?\.planTaskId/);
+    assert.match(review, /first\.status !== "PENDING" \|\| !first\.assignedTask\?\.planTaskId/);
     const verify = readFileSync(join(__dirname, "../src/lib/ai/verify-submission.ts"), "utf8");
     assert.ok(
       verify.indexOf("await store(submissionId, checks, outcome)") < verify.indexOf("returnIfShort(submissionId, outcome, checks)")
@@ -45,5 +45,12 @@ describe("a plan job sent back by itself", () => {
     assert.match(verify, /assignedTaskId: submission\.assignedTaskId/);
     assert.match(verify, /\.\.\.earlierPictures\.map/);
     assert.match(verify, /Judge everything sent together, as one proof/);
+  });
+
+  it("waits before sending back, and never sends back a proof that has a newer part", () => {
+    const review = readFileSync(join(__dirname, "../src/lib/submission-review.ts"), "utf8");
+    assert.match(review, /RETURN_GRACE_MS = 10 \* 60 \* 1000/);
+    assert.match(review, /setTimeout\(resolve, graceMs\)/);
+    assert.match(review, /if \(newer > 0\) return false;/);
   });
 });
