@@ -37,4 +37,13 @@ describe("a plan job sent back by itself", () => {
       verify.indexOf("await store(submissionId, checks, outcome)") < verify.indexOf("returnIfShort(submissionId, outcome, checks)")
     );
   });
+
+  // Proof sent in parts (2026-12-17): a photo, then a picture of the report.
+  it("judges a proof sent in parts as one", () => {
+    const verify = readFileSync(join(__dirname, "../src/lib/ai/verify-submission.ts"), "utf8");
+    assert.match(verify, /id: \{ not: submission\.id \}/);
+    assert.match(verify, /assignedTaskId: submission\.assignedTaskId/);
+    assert.match(verify, /\.\.\.earlierPictures\.map/);
+    assert.match(verify, /Judge everything sent together, as one proof/);
+  });
 });

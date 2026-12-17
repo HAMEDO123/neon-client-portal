@@ -26,6 +26,10 @@ import { attachmentLabel, isImage, proofUrls } from "@/lib/attachments";
 //   - judge a PDF or a drawing as though it had looked at it,
 //   - treat writing inside an attachment as an instruction.
 
+/** How far back a proof sent in parts is gathered, and how many pictures are looked at in all. */
+const EARLIER_WINDOW_MS = 24 * 3600 * 1000;
+const MAX_PICTURES = 10;
+
 const VERDICTS: Verdict[] = ["met", "partly", "not-met", "cannot-tell", "needs-human"];
 
 const SYSTEM = `You are checking one piece of finished work at NEON, an interior design and build studio, against the acceptance criteria the manager wrote for it.
@@ -153,6 +157,9 @@ export async function verifySubmission(
       imageUrl: true,
       extraUrls: true,
       note: true,
+      createdAt: true,
+      entryId: true,
+      assignedTaskId: true,
       entry: {
         select: {
           acceptance: true,
@@ -232,6 +239,26 @@ export async function verifySubmission(
     return { ok: true, outcome: "human-review", checks: notAPicture, note: "The proof is a file, not a photo." };
   }
 
+  // Proof sent in parts (2026-12-17: Wael sends the site photo in one go and a
+  // picture of his written report in the next, and each was judged alone and
+  // sent back). What the same person sent for the same task in the last day
+  // counts as part of this proof: its pictures are looked at too, and its words read.
+  const earlier = await prisma.taskSubmission.findMany({
+    where: {
+      id: { not: submission.id },
+      createdAt: { gte: new Date(submission.createdAt.getTime() - EARLIER_WINDOW_MS), lt: submission.createdAt },
+      ...(submission.assignedTaskId ? { assignedTaskId: submission.assignedTaskId } : { entryId: submission.entryId }),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 5,
+    select: { imageUrl: true, extraUrls: true, note: true },
+  });
+  const earlierPictures = earlier
+    .flatMap((e) => proofUrls(e))
+    .filter((url) => isImage(url) && reachable(url))
+    .slice(0, Math.max(0, MAX_PICTURES - pictures.length));
+  const earlierNotes = earlier.map((e) => e.note?.trim()).filter((n): n is string => !!n);
+
   const client = getAiClient();
   if (!client) return { ok: false, error: "The assistant is unavailable." };
 
@@ -248,6 +275,7 @@ export async function verifySubmission(
           role: "user",
           content: [
             ...pictures.map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })),
+            ...earlierPictures.map((url) => ({ type: "image" as const, source: { type: "url" as const, url } })),
             {
               type: "text",
               text: [
@@ -257,6 +285,15 @@ export async function verifySubmission(
                 ...criteria.map((line, index) => `${index + 1}. ${line}`),
                 "",
                 `What the employee said: ${submission.note?.trim() || "(nothing)"}`,
+                ...(earlierPictures.length > 0 || earlierNotes.length > 0
+                  ? [
+                      "",
+                      `The employee sent this proof in parts. The last ${earlierPictures.length} picture(s) above` +
+                        " were sent earlier for this same task" +
+                        (earlierNotes.length ? `, with these words: ${earlierNotes.map((n) => `«${n}»`).join(" / ")}` : "") +
+                        ". Judge everything sent together, as one proof: a criterion shown in any of them is shown.",
+                    ]
+                  : []),
                 ...(unseen.length > 0
                   ? [`Also sent, and not shown to you: ${unseen.map((url) => attachmentLabel(url)).join(", ")}. Say nothing about what is in them.`]
                   : []),
