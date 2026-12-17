@@ -1,4 +1,5 @@
-import { requireAdminRead, requireSiteVisitor } from "@/lib/admin-guard";
+import { requireAdmin, requireAdminRead, requireSiteVisitor } from "@/lib/admin-guard";
+import { createLeadCheck, readLeadCheck } from "@/lib/lead-check-store";
 import { prisma } from "@/lib/db";
 import { getTimezone } from "@/lib/settings";
 import { dayKeyToDate, todayKey } from "@/lib/time";
@@ -35,7 +36,7 @@ import {
   setAutomationSwitch,
   updateAutomationRule,
 } from "@/lib/actions/automation-actions";
-import { bool, guarded, heard, oneOf, optParam, str, type ActionRegistry, type ReadRegistry } from "@/lib/mobile/rpc";
+import { bool, guarded, guardedAction, heard, oneOf, optParam, param, RpcError, str, type ActionRegistry, type ReadRegistry } from "@/lib/mobile/rpc";
 import type { SupplyRequestStatus } from "@/generated/prisma/enums";
 
 // The "ops" area of the phone API: attendance, requests (manager side), site
@@ -112,6 +113,13 @@ export const reads: ReadRegistry = {
   // `{ checkedAt, server: [row], network: [row] }`, a row being
   // `{ id, title, state: "up" | "degraded" | "down" | "unknown", detail, value? }`.
   "ops/status": guarded(requireAdminRead, async () => gatherStatus()),
+  // A lead-check list and its answers (lib/lead-check.ts): ?token=. The NEON Ads
+  // engine reads what the person it was sent to ticked.
+  "ops/leadcheck": guarded(requireAdminRead, async (params) => {
+    const list = await readLeadCheck(param(params, "token"));
+    if (!list) throw new RpcError("No such list.", 404);
+    return list;
+  }),
 };
 
 export const actions: ActionRegistry = {
@@ -172,4 +180,19 @@ export const actions: ActionRegistry = {
   "ops/updateAutomationRule": async (input) => updateAutomationRule(str(input.args[0], "id"), input.form),
   "ops/deleteAutomationRule": async (input) => deleteAutomationRule(str(input.args[0], "id")),
   "ops/setAutomationSwitch": async (input) => setAutomationSwitch(bool(input.args[0])),
+  // Make a lead-check list: form { title, intro?, leads (JSON array of { id?, name, phone?, project? }) }.
+  // Answers { token }; the page is /check/<token>.
+  "ops/leadcheck/create": guardedAction(requireAdmin, async ({ form }) => {
+    let leads: unknown;
+    try {
+      leads = JSON.parse(String(form.get("leads") ?? ""));
+    } catch {
+      throw new RpcError("leads must be a JSON array.");
+    }
+    try {
+      return await createLeadCheck(String(form.get("title") ?? ""), String(form.get("intro") ?? ""), leads);
+    } catch (e) {
+      throw new RpcError(e instanceof Error ? e.message : "Could not make the list.");
+    }
+  }),
 };

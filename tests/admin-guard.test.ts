@@ -164,6 +164,7 @@ const DELIBERATELY_OPEN: Record<string, string> = {
   submitBrief: "the client finishes their style brief through its link, not a session",
   addBriefPhoto: "the client adds their own pictures to the style brief through its link, not a session",
   removeBriefPhoto: "the client removes one of their own pictures through the brief's link, not a session",
+  saveLeadCheckAnswer: "whoever the manager sent a lead-check link answers through that link, not a session",
 };
 
 /** Which file each deliberately open action lives in. */
@@ -174,6 +175,7 @@ const OPEN_FILE: Record<string, string> = {
   submitBrief: "brief-actions.ts",
   addBriefPhoto: "brief-actions.ts",
   removeBriefPhoto: "brief-actions.ts",
+  saveLeadCheckAnswer: "lead-check-actions.ts",
 };
 
 function read(file: string): string {
