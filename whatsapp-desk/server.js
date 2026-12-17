@@ -165,7 +165,11 @@ async function waVersion() {
 //   • at least 6–10 s (random) after the previous message;
 //   • moving to a different chat adds another 8–16 s, so several clients writing together get answered one by one;
 //   • a ceiling of SEND_GUARD.perHour messages per rolling hour: beyond it the queue waits instead of sending.
+// 2026-12-17 (owner: «maximize the protection»): also a ceiling per rolling 24 h — 150 while the new number
+// (0722007793, linked 2026-12-17) warms up, until WARM_UNTIL, then 400.
 const SEND_GUARD = { minGapMs: 6000, jitterMs: 4000, switchMinMs: 8000, switchJitterMs: 8000, perHour: 30 };
+const WARM_UNTIL = Date.parse('2026-12-31T22:00:00Z');
+const perDayCap = () => (Date.now() < WARM_UNTIL ? 150 : 400);
 const rnd = (n) => Math.floor(Math.random() * n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let sendChain = Promise.resolve();
@@ -173,11 +177,14 @@ let sendQueued = 0;
 let lastSendAt = 0;
 let lastSendJid = null;
 const sendTimes = []; // ms timestamps of the last hour's sends
+const daySends = []; // ms timestamps of the last 24 hours' sends
+const sendsToday = (now = Date.now()) => { while (daySends.length && now - daySends[0] > 86400e3) daySends.shift(); return daySends.length; };
 function sendDelay(jid, now) {
   let wait = lastSendAt ? lastSendAt + SEND_GUARD.minGapMs + rnd(SEND_GUARD.jitterMs) - now : 0;
   if (lastSendJid && jid !== lastSendJid) wait += SEND_GUARD.switchMinMs + rnd(SEND_GUARD.switchJitterMs);
   while (sendTimes.length && now - sendTimes[0] > 3600e3) sendTimes.shift();
   if (sendTimes.length >= SEND_GUARD.perHour) wait = Math.max(wait, sendTimes[0] + 3600e3 - now + 1000);
+  if (sendsToday(now) >= perDayCap()) wait = Math.max(wait, daySends[0] + 86400e3 - now + 1000);
   return Math.max(0, wait);
 }
 function guardSends(s) {
@@ -191,7 +198,7 @@ function guardSends(s) {
         await sleep(wait);
       }
       try { return await raw(jid, content, opts); }
-      finally { lastSendAt = Date.now(); lastSendJid = jid; sendTimes.push(lastSendAt); }
+      finally { lastSendAt = Date.now(); lastSendJid = jid; sendTimes.push(lastSendAt); daySends.push(lastSendAt); }
     });
     sendChain = job.catch(() => {}).finally(() => { sendQueued--; });
     return job;
@@ -1309,12 +1316,12 @@ function resumeAuto() {
 /** show "typing…" to the client for a time that fits the reply length (2–6 s).
  *  WhatsApp only shows typing from an online account, so we go online briefly and back offline after sending
  *  (staying online would stop notifications on the owner's phone). */
-async function showTyping(jid, deadlineSec) {
+async function showTyping(jid, length) {
   try {
     await sock.sendPresenceUpdate('available');
     await sock.sendPresenceUpdate('composing', jid);
-    // type until the target time (at least 1.5 s so it is visible, at most 8 s)
-    const ms = Math.min(8000, Math.max(1500, deadlineSec * 1000 - Date.now()));
+    // type as long as a person would take to write it: 5–8 characters a second, 3–15 s
+    const ms = Math.round(Math.min(15000, Math.max(3000, (length / (5 + Math.random() * 3)) * 1000)));
     await new Promise((r) => setTimeout(r, ms));
   } catch (e) { console.log('typing indicator failed:', e.message); }
 }
@@ -1627,6 +1634,7 @@ async function runAuto(jid) {
     return needsYou(c, 'موضوع حساس (' + touchy + '): ما في رد تلقائي، الفريق يرد');
   }
   const log = (autoLog.get(jid) || []).filter((t) => nowS() - t < AUTO.windowSec);
+  if (sendsToday() >= perDayCap() - 5) return needsYou(c, `ما في رد تلقائي: الرقم وصل حد ${perDayCap()} رسالة باليوم (حماية من الحظر). ردّوا من التلفون.`);
   if (log.length >= AUTO.maxPerWindow) return needsYou(c, 'توقف الرد التلقائي مؤقتاً في هذه المحادثة: 30 رداً خلال 3 ساعات (حماية من محادثة آلية لا تنتهي)');
   // per-chat cooldown: answer as soon as the hour since the last auto reply is up
   // (the last auto reply is also read from the chat itself, so a restart does not reset the hour)
@@ -1692,6 +1700,8 @@ async function runAuto(jid) {
     const parts = linkOwnMessage((Array.isArray(out.messages) ? out.messages : [out.text || ''])
       .map((s) => String(s || '').trim()).filter(Boolean)).slice(0, 6);
     for (let i = 0; i < parts.length; i++) if (!/^https?:\/\//.test(parts[i])) parts[i] = parts[i].replace(/(?<!\.)\.\s*$/, '').trim();
+    // at most two messages in a row (2026-12-17, anti-ban): everything before the last is joined into the first
+    if (parts.length > 2) parts.splice(0, parts.length - 1, parts.slice(0, -1).join('\n'));
     const text = parts.join('\n');
     // a client already working with us: remembered on the chat (no call cards, no follow-ups), and what he needs goes to the team
     const saidBefore = clientSaid(c);
@@ -1817,10 +1827,15 @@ async function runAuto(jid) {
     autoSending.add(jid);
     try {
       for (let i = 0; i < parts.length; i++) {
-        if (i === 0) await showTyping(jid, deadline);
+        if (i === 0) {
+          // a person opens the chat (blue ticks), reads for a moment, then starts typing
+          await sock.readMessages([{ remoteJid: jid, id: last.id, fromMe: false }]).catch(() => {});
+          await new Promise((r) => setTimeout(r, 2000 + Math.random() * 3000));
+          await showTyping(jid, parts[0].length);
+        }
         else {
           await sock.sendPresenceUpdate('composing', jid).catch(() => {});
-          await new Promise((r) => setTimeout(r, Math.min(4000, Math.max(1200, parts[i].length * 50))));
+          await new Promise((r) => setTimeout(r, Math.round(Math.min(15000, Math.max(3000, (parts[i].length / (5 + Math.random() * 3)) * 1000)))));
         }
         const sent = await sock.sendMessage(jid, { text: parts[i] });
         if (sent?.key?.id) autoSentIds.add(sent.key.id);
@@ -2564,7 +2579,7 @@ async function runFollowUps() {
       if (li < 0 || !c.messages.slice(li + 1).every((x) => x.fromMe && x.ts - f.last.ts <= FOLLOW.quietGapSec)) continue;
       if (!out.send || !text) { console.log(new Date().toISOString(), 'follow-up: not sending to', c.name || c.jid, '-', out.reason); continue; }
       if (/\[[^\]]{1,40}\]/.test(text) || PAYMENT_RE.test(text) || priceProblem(text, c) || NO_AREA_RE.test(text)) { console.log(new Date().toISOString(), 'follow-up: blocked by checks', c.name || c.jid); continue; }
-      await showTyping(c.jid, Date.now() / 1000 + Math.min(6, 2 + text.length / 60));
+      await showTyping(c.jid, text.length);
       try {
         const sent = await sock.sendMessage(c.jid, { text });
         if (sent?.key?.id) autoSentIds.add(sent.key.id);
