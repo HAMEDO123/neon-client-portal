@@ -31,6 +31,8 @@ this file goes into **App Review Information → Notes** as it is, with
   • Quantities and proposal — the studio's breakdown for your project
   • Approvals — approve a design or ask for changes
   • Messages — write to the studio about your project
+  • Notifications — know when a design is ready for your approval, when new photos or drawings arrive, and when the studio writes to you
+  • NEON Points — a point for every square metre NEON designs for you, and 50 m² free at every 1,000
 
   English and Arabic. No account to create: your project code is all you need.
 
@@ -49,7 +51,7 @@ This matches `Resources/PrivacyInfo.xcprivacy`.
 `ITSAppUsesNonExemptEncryption` is `false` in the Info.plist (HTTPS only), so no question is asked.
 
 ## Screenshots
-6.9" iPhone, 1320 × 2868, taken from the demo project (not protected): first screen, Our work, project home, gallery, picture viewer, approvals, proposal. At least one in Arabic is worth having.
+6.9" iPhone, 1320 × 2868, nine in English and the same nine in Arabic, taken from the demo project (not protected): first screen, Our work, project home, gallery, picture viewer, approvals, proposal, materials, notifications. `-neonScreen work` at launch leaves the clock drawn light over the light page (the first screen under it still reports its cover); reached by tapping, as a customer does, it is dark.
 
 ## Before submitting
 1. The live site has this branch deployed: `/api/client/portfolio`, `/api/client/secure-attempt`, `secured` in the project payload, and the updated `/privacy`.
