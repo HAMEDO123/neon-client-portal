@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireMobileAuth } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
 import { saveFile } from "@/lib/storage";
+import { clientGotFiles } from "@/lib/client-notice-store";
 
 // Multipart upload from the app: one or more `image` files, plus either an
 // existing `spaceId` or a `spaceName` to create/reuse, and an optional caption.
@@ -62,6 +63,7 @@ export async function POST(
     uploaded.push({ id: image.id, imageUrl: image.imageUrl, caption: image.caption });
     order += 1;
   }
+  if (uploaded.length > 0) after(() => clientGotFiles(id, "photos"));
 
   return NextResponse.json({ spaceId, uploaded });
 }

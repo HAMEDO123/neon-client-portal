@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject private var guardian: SecureGuard
     @EnvironmentObject private var presenter: Presenter
     @EnvironmentObject private var work: WorkStore
+    @EnvironmentObject private var notices: Notices
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var screenshotNotice = false
@@ -20,6 +21,7 @@ struct RootView: View {
                 .environmentObject(guardian)
                 .environmentObject(presenter)
                 .environmentObject(work)
+                .environmentObject(notices)
                 .environment(\.layoutDirection, lang.direction)
                 .environment(\.locale, lang.locale)
                 .id(lang.code)
@@ -63,11 +65,28 @@ struct RootView: View {
             if captured && secured { guardian.report("recording", token: session.token) }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { Task { await session.refresh() } }
+            if phase == .active {
+                Task { await session.refresh() }
+                // They may have changed the permission in Settings meanwhile.
+                Task { await notices.checkPermission() }
+            }
         }
+        // A tapped notification opens where it leads, once the project is there.
+        .onChange(of: notices.tapped) { _ in followNotification() }
+        .onChange(of: presenter.signedIn) { _ in followNotification() }
+        .onChange(of: lang.code) { _ in notices.languageChanged() }
         .onChange(of: session.phase) { phase in
             if phase == .signedOut { presenter.closeAll(); presenter.tab = .project; presenter.path = [] }
         }
+    }
+}
+
+extension RootView {
+    fileprivate func followNotification() {
+        guard let tap = notices.tapped, presenter.signedIn else { return }
+        notices.tapped = nil
+        withAnimation(.easeInOut(duration: 0.25)) { presenter.go(to: tap.section) }
+        if let id = tap.id { Task { await notices.read(id) } }
     }
 }
 
@@ -241,6 +260,7 @@ enum DebugScreens {
         case "furniture": presenter.path = [.furniture]
         case "boq": presenter.path = [.boq]
         case "pricing": presenter.path = [.pricing]
+        case "notices": presenter.inboxOpen = true
         case "lightbox", "lightbox-before", "lightbox-details":
             let images = payload.allImages
             let wanted = name == "lightbox-before" ? images.first(where: \.hasBefore)

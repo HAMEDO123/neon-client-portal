@@ -5,6 +5,8 @@ import { requireStaff } from "@/lib/admin-guard";
 import { deleteFile, saveFile } from "@/lib/storage";
 import { refreshProject } from "@/lib/project-paths";
 import { Refusal } from "@/lib/refusal";
+import { after } from "next/server";
+import { clientGotDocument } from "@/lib/client-notice-store";
 
 function refresh(projectId: string) {
   refreshProject(projectId, { tab: "documents" });
@@ -23,10 +25,11 @@ export async function createDocument(projectId: string, formData: FormData) {
   const saved = await saveFile(file, `projects/${projectId}/documents`, "document");
   const count = await prisma.document.count({ where: { projectId } });
 
+  const category = String(formData.get("category") ?? "Other");
   await prisma.document.create({
     data: {
       projectId,
-      category: String(formData.get("category") ?? "Other"),
+      category,
       title: String(formData.get("title") ?? "Untitled Document"),
       version: String(formData.get("version") ?? "") || null,
       fileUrl: saved.url,
@@ -35,6 +38,7 @@ export async function createDocument(projectId: string, formData: FormData) {
       order: count,
     },
   });
+  after(() => clientGotDocument(projectId, category));
   refresh(projectId);
 }
 

@@ -19,6 +19,8 @@ struct ProjectShell: View {
                         case .furniture: FurnitureView()
                         case .boq: BoqView()
                         case .pricing: PricingView()
+                        case .work: WorkView(onOpen: { presenter.path.append(.workProject($0)) })
+                        case .workProject(let project): WorkProjectView(project: project)
                         }
                     }
             }

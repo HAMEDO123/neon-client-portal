@@ -1,6 +1,7 @@
 import type { FullProject } from "@/lib/queries";
 import { clientDocuments } from "@/lib/pricing-files";
 import { clientAccess } from "@/lib/secure-share";
+import type { Loyalty } from "@/lib/loyalty";
 
 // The project as a client's app is allowed to see it.
 //
@@ -20,7 +21,7 @@ import { clientAccess } from "@/lib/secure-share";
 
 export type ClientPayload = ReturnType<typeof clientPayload>;
 
-export function clientPayload(project: FullProject) {
+export function clientPayload(project: FullProject, extra: { loyalty?: Loyalty; unreadNotices?: number } = {}) {
   const money = project.showPricing;
   const boqPrices = money && project.showBoqPrices;
   const access = clientAccess(project);
@@ -193,6 +194,13 @@ export function clientPayload(project: FullProject) {
       status: comment.status,
       createdAt: comment.createdAt.toISOString(),
     })),
+
+    // The client's NEON points (lib/loyalty.ts): a sum of their own projects'
+    // areas and nothing else. Absent when the caller did not work it out.
+    loyalty: extra.loyalty ?? null,
+    // How many notifications from the studio they have not read, for the
+    // bell on the project's page (lib/client-notice-store.ts).
+    unreadNotices: extra.unreadNotices ?? 0,
   };
 }
 

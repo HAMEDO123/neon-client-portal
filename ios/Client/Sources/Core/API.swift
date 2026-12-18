@@ -94,6 +94,44 @@ enum API {
         _ = try? await raw("POST", "/api/client/secure-attempt", token: token, body: ["kind": kind])
     }
 
+    // MARK: Notifications (src/app/api/client/device, …/notifications)
+
+    /// This phone holds the app for this project. A debug build's token is
+    /// Apple's sandbox's; a build from TestFlight or the App Store is not.
+    static func registerDevice(token: String, deviceToken: String, language: String) async {
+        #if DEBUG
+        let sandbox = true
+        #else
+        let sandbox = false
+        #endif
+        _ = try? await raw("POST", "/api/client/device", token: token, body: [
+            "token": deviceToken,
+            "bundleId": Bundle.main.bundleIdentifier ?? "com.neonjo.client",
+            "sandbox": sandbox,
+            "language": language,
+            "appVersion": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+        ])
+    }
+
+    static func forgetDevice(token: String, deviceToken: String) async {
+        _ = try? await raw("DELETE", "/api/client/device", token: token, body: ["token": deviceToken])
+    }
+
+    static func notices(token: String) async throws -> Inbox {
+        let data = try await raw("GET", "/api/client/notifications", token: token, body: nil)
+        do {
+            return try JSONDecoder().decode(Inbox.self, from: data)
+        } catch {
+            throw APIError(status: -1, message: "The server's answer couldn't be read. Please try again.")
+        }
+    }
+
+    /// Marks the named notifications read, or with none named, all of them.
+    static func readNotices(token: String, ids: [String]?) async {
+        let body: [String: Any] = ids.map { ["ids": $0] } ?? ["all": true]
+        _ = try? await raw("POST", "/api/client/notifications", token: token, body: body)
+    }
+
     private struct Acknowledged: Decodable { let ok: Bool? }
     private struct Refusal: Decodable { let error: String? }
 
@@ -106,7 +144,7 @@ enum API {
         }
     }
 
-    private static func raw(_ method: String, _ path: String, token: String?, body: [String: String]?) async throws -> Data {
+    private static func raw(_ method: String, _ path: String, token: String?, body: [String: Any]?) async throws -> Data {
         guard let url = URL(string: path, relativeTo: baseURL) else { throw APIError.offline }
         var request = URLRequest(url: url)
         request.httpMethod = method

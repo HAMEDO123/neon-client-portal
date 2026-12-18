@@ -286,6 +286,8 @@ model Project {
   approvals    Approval[]
   comments     Comment[]
   activities   ProjectActivity[]
+  clientDevices ClientDevice[]
+  clientNotices ClientNotice[]
   taskEntries  ProjectTaskEntry[]
   chatMessages ChatMessage[]
   sectionTeam  ProjectSectionAssignment[]
@@ -2531,4 +2533,83 @@ model StyleBrief {
   updatedAt   DateTime @updatedAt
 
   @@index([createdAt])
+}
+
+// ---------- Notifications to clients (the client's own app) ----------
+//
+// Kept apart from the team's Notification / DeviceToken tables on purpose: a
+// client is a project, not an Employee, and nothing here may ever be read as a
+// member of staff or reach one.
+
+/// A phone holding the client's app, signed in to one project. The token is
+/// Apple's and unique: the same token arriving for another project means the
+/// phone signed in to that one, and the row moves.
+model ClientDevice {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  token    String  @unique
+  /// The app's bundle id, sent to Apple as the topic (see DeviceToken).
+  bundleId String
+  /// Which of Apple's gateways the token belongs to: a fact about the token.
+  sandbox  Boolean @default(false)
+  /// The language the app is in, so a notification arrives in it.
+  language String  @default("en")
+
+  appVersion String?
+
+  /// Retired rather than deleted when Apple says the token is gone.
+  active       Boolean @default(true)
+  failureCount Int     @default(0)
+
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([projectId, active])
+}
+
+enum ClientNoticeKind {
+  /// Written by the studio on the admin's Client notifications screen.
+  STUDIO
+  MESSAGE
+  APPROVAL
+  PHOTOS
+  DRAWING
+  DOCUMENT
+  STAGE
+}
+
+/// One notification to one project's client: a line in the app's inbox, and a
+/// push to every phone signed in to the project.
+model ClientNotice {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  kind  ClientNoticeKind
+  title String
+  body  String           @db.Text
+  /// The same in Arabic, for the ones the platform writes itself. What the
+  /// studio types is sent as typed, in whatever language that is.
+  titleAr String?
+  bodyAr  String? @db.Text
+
+  /// Where a tap lands in the app: approvals, gallery, drawings, documents,
+  /// messages. Empty opens the project.
+  section String?
+
+  /// One sending by the studio to many projects shares this.
+  broadcastId String?
+  /// Says an automatic one once: eight photos in a day are one notification.
+  dedupeKey   String? @unique
+
+  /// How many phones Apple accepted it for when it was sent.
+  reached Int       @default(0)
+  readAt  DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([broadcastId])
 }

@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/admin-guard";
 import { refreshProject } from "@/lib/project-paths";
 import { logActivity } from "@/lib/activity";
+import { after } from "next/server";
+import { clientAskedToApprove } from "@/lib/client-notice-store";
 
 // Two audiences in one file, which is why each half says which it is.
 //
@@ -23,6 +25,8 @@ export async function createApproval(projectId: string, formData: FormData) {
   if (!itemLabel) return;
   const count = await prisma.approval.count({ where: { projectId } });
   await prisma.approval.create({ data: { projectId, itemLabel, order: count } });
+  // The client's app is told, once this answer has gone back.
+  after(() => clientAskedToApprove(projectId, itemLabel));
   refreshProject(projectId, { tab: "approvals" });
 }
 

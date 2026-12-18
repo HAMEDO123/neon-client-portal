@@ -39,6 +39,7 @@ final class Session: ObservableObject {
         token = saved
         if let cached = Self.readCache() { payload = cached }
         phase = .signedIn
+        Notices.shared.attach(token: saved)
         await refresh()
     }
 
@@ -52,6 +53,8 @@ final class Session: ObservableObject {
         refusal = nil
         signedOutMessage = nil
         phase = .signedIn
+        Notices.shared.attach(token: answer.token)
+        Notices.shared.count(fetched.payload.unreadNotices)
     }
 
     func refresh() async {
@@ -64,6 +67,7 @@ final class Session: ObservableObject {
             Self.writeCache(fetched.raw)
             refusal = nil
             notice = nil
+            Notices.shared.count(fetched.payload.unreadNotices)
         } catch let error as APIError {
             switch error.status {
             case 401:
@@ -84,6 +88,8 @@ final class Session: ObservableObject {
     }
 
     func signOut(message: String? = nil) {
+        // Before the token is forgotten: it is what takes this phone off the project.
+        Notices.shared.detach()
         Keychain.clear()
         Self.dropCache()
         ImagePipeline.shared.forgetEverything()

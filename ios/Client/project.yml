@@ -15,8 +15,8 @@ options:
     iOS: "16.0"
 settings:
   base:
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "2026121601"
+    MARKETING_VERSION: "1.0.1"
+    CURRENT_PROJECT_VERSION: "2026121801"
 targets:
   NeonClient:
     type: application
@@ -49,6 +49,14 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIUserInterfaceStyle: Light
+    # Notifications from the studio (Sources/Core/Notices.swift). Apple's
+    # sandbox for a build run from Xcode, production for the archive that goes
+    # to TestFlight and the App Store (APS_ENVIRONMENT, set per configuration
+    # below): a manually signed archive is refused when the two disagree.
+    entitlements:
+      path: NeonClient.entitlements
+      properties:
+        aps-environment: $(APS_ENVIRONMENT)
     settings:
       base:
         PRODUCT_NAME: NeonClient
@@ -63,6 +71,11 @@ targets:
         # would be asked for their code on every launch.
         "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "YES"
         "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+      configs:
+        Debug:
+          APS_ENVIRONMENT: development
+        Release:
+          APS_ENVIRONMENT: production
     postBuildScripts:
       # A developer's own machine (-neonBaseURL http://192.168.…:3020) is plain
       # HTTP on the local network. Debug builds only: the build that goes to

@@ -9,6 +9,9 @@ enum WorkRoute: Hashable { case all }
 struct WorkView: View {
     @EnvironmentObject private var store: WorkStore
     @State private var kind = "All"
+    /// Inside a project the screens are pushed by name (`SectionRoute`), so
+    /// the project's page says how a piece of work opens. Signed out, a link.
+    var onOpen: ((WorkProject) -> Void)? = nil
 
     var body: some View {
         let projects = store.work?.projects ?? []
@@ -42,10 +45,15 @@ struct WorkView: View {
                         FilterBar(options: ["All"] + kinds, selection: $kind)
                     }
                     ForEach(projects.filter { kind == "All" || $0.categoryLabel.map({ T($0) }) == kind }) { project in
-                        NavigationLink(value: project) {
-                            WorkCard(project: project)
+                        if let onOpen {
+                            Button { onOpen(project) } label: { WorkCard(project: project) }
+                                .buttonStyle(PressStyle())
+                        } else {
+                            NavigationLink(value: project) {
+                                WorkCard(project: project)
+                            }
+                            .buttonStyle(PressStyle())
                         }
-                        .buttonStyle(PressStyle())
                     }
                 }
 

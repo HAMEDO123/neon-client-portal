@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   ChartNoAxesColumn,
   Bell,
+  BellRing,
   Fingerprint,
   Users,
   MapPinned,
@@ -56,6 +57,7 @@ export function AdminNav({ badges }: { badges?: AdminBadges }) {
   const isLeads = pathname.startsWith("/admin/leads");
   const isPortfolio = pathname.startsWith("/admin/portfolio");
   const isBriefs = pathname.startsWith("/admin/briefs");
+  const isClientNotices = pathname.startsWith("/admin/client-notifications");
 
   return (
     <nav className="flex min-h-full flex-col gap-0.5 p-4">
@@ -112,6 +114,10 @@ export function AdminNav({ badges }: { badges?: AdminBadges }) {
       {/* The client style brief, sent before design starts (lib/brief.ts). */}
       <Item href="/admin/briefs" active={isBriefs} icon={<Palette size={16} strokeWidth={1.75} />}>
         Style briefs
+      </Item>
+      {/* Notifications to clients' phones, through their own app (lib/client-notices.ts). */}
+      <Item href="/admin/client-notifications" active={isClientNotices} icon={<BellRing size={16} strokeWidth={1.75} />}>
+        Client notifications
       </Item>
       <Item href="/admin/site-visits" active={isVisits} icon={<MapPinned size={16} strokeWidth={1.75} />}>
         Site visits

@@ -2,12 +2,14 @@ BUSINESS MODEL
 - The app is free. No in-app purchases, no subscriptions, no ads, no payments of any kind in the app.
 - NEON is an interior design and fit-out studio in Amman, Jordan. Its services are physical (design, construction, furniture) and are contracted and paid for offline, outside the app.
 - Any amounts shown (the "Execution Proposal" and "Quantities & BOQ" screens of a project) are the studio's written quotation for those physical works, shown read-only. Nothing can be bought, paid, unlocked or ordered in the app.
+- "NEON Points" is the studio's loyalty note: a point per square metre it designs for a customer, 50 m2 of design free at 1,000. Information only: points cannot be bought or redeemed in the app and unlock nothing in it.
 
-HOW TO REVIEW (takes 2 minutes)
+HOW TO REVIEW (2 minutes)
 1. Without a code: tap "Our work" on the first screen to browse the studio's portfolio, open a project, and open a photo full screen. This part is open to everybody.
 2. With the demo code: on the first screen enter  {{DEMO_CODE}}  and tap "Open my project". This opens a demo project made for App Review with real sample content: gallery (with Before & After and tappable details), drawings (PDF), documents, materials, furniture, quantities, proposal, approvals and messages.
 3. Approvals tab: "Approve Design" or "Request Changes" on the pending item. Messages tab: send a note. Both go to the demo project only.
 4. The menu (••• on the project's cover) changes the language (English / Arabic), opens the privacy policy and has "Leave this project", which removes the project and its code from the phone.
+5. The bell on the cover lists the studio's notifications. "Turn on notifications" asks for the permission; it is optional.
 The demo code does not expire.
 
 ANSWERS TO THE USUAL QUESTIONS
@@ -19,9 +21,9 @@ ANSWERS TO THE USUAL QUESTIONS
 6. Account deletion: no account is created, so there is none to delete. "Leave this project" erases everything from the device. The privacy policy explains how to ask the studio to delete project data.
 
 TECHNICAL
-- Every screen is native SwiftUI. There are no web views and no web content inside the app. One link opens outside the app: the privacy policy (Safari). When the studio publishes a WhatsApp number, a "Message us on WhatsApp" button also appears and opens WhatsApp; no number is published at the moment, so the button is not shown.
+- Every screen is native SwiftUI. There are no web views and no web content inside the app. One link opens outside the app: the privacy policy (Safari). A "Message us on WhatsApp" button appears only when the studio publishes a number; none is published now, so it is not shown.
 - No third-party SDKs, no analytics, no tracking. Uses HTTPS only.
-- No permissions are requested (no camera, photos, location, contacts, notifications).
+- One optional permission: notifications (news of the customer's own project), asked only when "Turn on notifications" is tapped. No camera, photos, location or contacts.
 - Content comes from the studio only. Customers cannot see each other and there is no user-generated content shared between users: a message goes to the studio alone.
 - Optional protected mode: the studio can mark a proposal as protected. For that project only, the app shows the customer's name as a watermark and keeps the project's screens out of screenshots and screen recordings, and says so on screen. It is OFF for the demo project, so you can take screenshots normally.
 - iPhone only. Portrait, with landscape in the photo viewer. English and Arabic (right-to-left).

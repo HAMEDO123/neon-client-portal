@@ -16,6 +16,8 @@ import { logActivity } from "@/lib/activity";
 import { getTimezone } from "@/lib/settings";
 import { dayKeyToDate, todayKey } from "@/lib/time";
 import type { PipelineStatus, ProjectStage, PublishState } from "@/generated/prisma/enums";
+import { after } from "next/server";
+import { clientStageMoved, retireProjectDevices } from "@/lib/client-notice-store";
 
 // Two guards in this file, on purpose.
 //
@@ -127,6 +129,10 @@ export async function updateProjectOverview(id: string, formData: FormData) {
     },
   });
 
+  // The client's app is told when the project moves to another stage.
+  const stage = String(formData.get("currentStage") ?? existing.currentStage);
+  if (stage !== existing.currentStage) after(() => clientStageMoved(id, stage));
+
   refresh(id);
 }
 
@@ -167,6 +173,9 @@ export async function regenerateProjectLink(id: string) {
   await requireStaff();
   const project = await prisma.project.findUniqueOrThrow({ where: { id } });
   await prisma.project.update({ where: { id }, data: { token: generateProjectToken(project.name) } });
+  // The old link signed the client's app in; phones holding it are signed out,
+  // so they are not sent notifications for a project they can no longer open.
+  await retireProjectDevices(id);
   refresh(id);
 }
 

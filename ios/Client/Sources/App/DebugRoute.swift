@@ -10,6 +10,7 @@ import Foundation
 ///   -neonFresh YES                       forget the saved project first
 ///   -neonLang ar|en                      start in this language
 ///   -neonScreen <name>                   open on a screen (see RootView)
+///   -neonArea "640 m²"                   count NEON points as if this were the project's area
 enum DebugRoute {
     private static let defaults = UserDefaults.standard
 
@@ -20,5 +21,6 @@ enum DebugRoute {
         return value
     }
     static var screen: String? { defaults.string(forKey: "neonScreen") }
+    static var area: String? { defaults.string(forKey: "neonArea") }
 }
 #endif

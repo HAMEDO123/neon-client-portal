@@ -219,6 +219,8 @@ export type PushPayload = {
   icon?: string;
   /** A sound of its own, where this kind has one — see `soundFor`. */
   sound?: string;
+  /** The number on the app's icon, for a transport that has one (the client's app). */
+  badge?: number;
 };
 
 export function pushPayload(input: {

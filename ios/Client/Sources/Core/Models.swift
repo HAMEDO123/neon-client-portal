@@ -27,9 +27,14 @@ struct ProjectPayload: Decodable {
     let furniture: [FurnitureItem]
     let approvals: [Approval]
     let comments: [Comment]
+    /// The client's NEON points. A server from before them sends none, and
+    /// the phone then counts this project alone (`Loyalty.counting`).
+    let loyalty: Loyalty
+    /// Notifications from the studio not read yet, for the bell (Core/Notices.swift).
+    let unreadNotices: Int
 
     enum CodingKeys: String, CodingKey {
-        case project, spaces, drawings, documents, boq, pricing, materials, furniture, approvals, comments
+        case project, spaces, drawings, documents, boq, pricing, materials, furniture, approvals, comments, loyalty, unreadNotices
     }
 
     init(from decoder: Decoder) throws {
@@ -45,10 +50,53 @@ struct ProjectPayload: Decodable {
         furniture = (try? box.decode([FurnitureItem].self, forKey: .furniture)) ?? []
         approvals = (try? box.decode([Approval].self, forKey: .approvals)) ?? []
         comments = (try? box.decode([Comment].self, forKey: .comments)) ?? []
+        unreadNotices = (try? box.decodeIfPresent(Int.self, forKey: .unreadNotices)) ?? 0
+        #if DEBUG
+        if let area = DebugRoute.area {
+            loyalty = Loyalty.counting(area: area)
+            return
+        }
+        #endif
+        loyalty = (try? box.decodeIfPresent(Loyalty.self, forKey: .loyalty)) ?? Loyalty.counting(area: project.area)
     }
 
     var allImages: [GalleryImage] { spaces.flatMap(\.images) }
     var pendingApprovals: [Approval] { approvals.filter { $0.status == "PENDING" } }
+}
+
+/// NEON points (src/lib/loyalty.ts): a point for every square metre of the
+/// client's projects with the studio, and 50 m² free at every 1,000.
+struct Loyalty: Decodable, Equatable {
+    let points: Int
+    let goal: Int
+    let rewardMetres: Int
+    let rewardsEarned: Int
+    let freeMetres: Int
+    let towardsNext: Int
+    let toNext: Int
+
+    /// The server's rule, for a server that does not send points yet: this
+    /// project's area alone. The first number in the text is the area.
+    static func counting(area: String?) -> Loyalty {
+        let goal = 1000, reward = 50
+        var metres = 0
+        if let area {
+            let latin = String(area.map { char -> Character in
+                if let value = char.wholeNumberValue, !char.isASCII { return Character(String(value)) }
+                return char
+            })
+            if let range = latin.range(of: #"\d[\d,]*(\.\d+)?"#, options: .regularExpression),
+               let number = Double(latin[range].replacingOccurrences(of: ",", with: "")),
+               number > 0, number <= 100_000 {
+                metres = Int(number)
+            }
+        }
+        return Loyalty(
+            points: metres, goal: goal, rewardMetres: reward,
+            rewardsEarned: metres / goal, freeMetres: (metres / goal) * reward,
+            towardsNext: metres % goal, toNext: goal - metres % goal
+        )
+    }
 }
 
 struct ProjectInfo: Decodable {

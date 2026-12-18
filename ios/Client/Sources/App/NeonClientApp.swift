@@ -8,6 +8,7 @@ struct NeonClientApp: App {
     @StateObject private var guardian = SecureGuard()
     @StateObject private var presenter = Presenter()
     @StateObject private var work = WorkStore()
+    @StateObject private var notices = Notices.shared
 
     var body: some Scene {
         WindowGroup {
@@ -17,6 +18,7 @@ struct NeonClientApp: App {
                 .environmentObject(guardian)
                 .environmentObject(presenter)
                 .environmentObject(work)
+                .environmentObject(notices)
                 .task { await session.start() }
         }
     }
@@ -25,7 +27,12 @@ struct NeonClientApp: App {
 enum Tab: Hashable { case project, gallery, approvals, messages }
 
 /// The sections reached from the project's own page.
-enum SectionRoute: Hashable { case drawings, documents, materials, furniture, boq, pricing }
+enum SectionRoute: Hashable {
+    case drawings, documents, materials, furniture, boq, pricing
+    /// The studio's own portfolio, opened from the project's page.
+    case work
+    case workProject(WorkProject)
+}
 
 struct LightboxRequest: Identifiable {
     let id = UUID()
@@ -59,10 +66,16 @@ final class Presenter: ObservableObject {
     /// A project is open (RootView keeps this). Signed out, only the picture
     /// viewer is dark.
     @Published var signedIn = false
+    /// Signed out, the first screen's cover is under the status bar
+    /// (CodeEntryView says so).
+    @Published var welcomeCover = false
+    /// The inbox of notifications, over the project's page (HomeView).
+    @Published var inboxOpen = false
 
     var darkUnderStatusBar: Bool {
         if lightbox != nil { return true }
         if file != nil { return false }
+        if !signedIn { return welcomeCover }
         return signedIn && tab == .project && path.isEmpty && coverOnScreen
     }
 
@@ -80,5 +93,23 @@ final class Presenter: ObservableObject {
     func closeAll() {
         lightbox = nil
         file = nil
+    }
+
+    /// Where a notification leads (the server's names, src/lib/client-notices.ts).
+    /// One that leads nowhere in particular opens the inbox, where its words are.
+    func go(to section: String?) {
+        closeAll()
+        inboxOpen = false
+        switch section {
+        case "approvals": tab = .approvals
+        case "messages": tab = .messages
+        case "gallery": tab = .gallery
+        case "drawings": tab = .project; path = [.drawings]
+        case "documents": tab = .project; path = [.documents]
+        default:
+            tab = .project
+            path = []
+            inboxOpen = true
+        }
     }
 }

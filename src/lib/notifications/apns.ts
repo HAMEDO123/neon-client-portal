@@ -120,6 +120,7 @@ export async function sendApns(target: ApnsTarget, payload: PushPayload): Promis
       // have it plays its ordinary sound, so this is safe before the app does.
       sound: payload.sound ?? "default",
       "thread-id": payload.tag,
+      ...(payload.badge !== undefined ? { badge: payload.badge } : {}),
     },
     // Everything the app needs to act on a tap, alongside the visible alert.
     url: payload.url,

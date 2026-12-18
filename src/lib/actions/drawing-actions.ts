@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/admin-guard";
 import { deleteFile, saveFile } from "@/lib/storage";
 import { refreshProject } from "@/lib/project-paths";
+import { after } from "next/server";
+import { clientGotFiles } from "@/lib/client-notice-store";
 
 function refresh(projectId: string) {
   refreshProject(projectId, { tab: "drawings" });
@@ -31,6 +33,7 @@ export async function createDrawing(projectId: string, formData: FormData) {
       order: count,
     },
   });
+  after(() => clientGotFiles(projectId, "drawing"));
   refresh(projectId);
 }
 

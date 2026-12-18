@@ -7,6 +7,8 @@ import { notifyAdmin } from "@/lib/admin-notifications";
 import { getTimezone } from "@/lib/settings";
 import { saveFile } from "@/lib/storage";
 import { todayKey } from "@/lib/time";
+import { after } from "next/server";
+import { clientGotDocument, clientGotFiles } from "@/lib/client-notice-store";
 
 // What an employee may put on a project.
 //
@@ -98,6 +100,7 @@ export async function addProjectDrawing(projectId: string, formData: FormData) {
   });
 
   await tellTheManager(employee, project, `Drawing: ${name}.`, `EMPLOYEE_UPLOAD:drawing:${drawing.id}`);
+  after(() => clientGotFiles(projectId, "drawing"));
   refresh(project);
 }
 
@@ -128,6 +131,7 @@ export async function addProjectDocument(projectId: string, formData: FormData) 
   });
 
   await tellTheManager(employee, project, `Document: ${title}.`, `EMPLOYEE_UPLOAD:document:${document.id}`);
+  after(() => clientGotDocument(projectId, document.category));
   refresh(project);
 }
 
@@ -197,5 +201,7 @@ export async function addProjectImage(projectId: string, spaceId: string, formDa
     `Photos in ${space.name}.`,
     `EMPLOYEE_UPLOAD:images:${spaceId}:${day}`
   );
+  // And the client's app, once a day per project.
+  after(() => clientGotFiles(projectId, "photos"));
   refresh(project);
 }

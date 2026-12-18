@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireMobileAuth } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
+import { clientWrittenTo } from "@/lib/client-notice-store";
 
 export async function POST(
   request: Request,
@@ -29,6 +30,8 @@ export async function POST(
     data: { projectId: id, authorName: "NEON Team", message, refLabel, authorType: "ADMIN" },
   });
   await logActivity(id, "commented", refLabel ?? undefined);
+  // The studio wrote to the client: their app is told.
+  after(() => clientWrittenTo(id, message));
 
   return NextResponse.json({
     id: comment.id,

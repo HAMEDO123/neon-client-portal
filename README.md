@@ -364,6 +364,50 @@ each, from the App Store. `ios/CLIENT-APP.md` is the brief it is built from.
     still its address. The studio was told so.
   - The payload says `secured`, which is how the app knows; an app from before
     it simply does not protect.
+- **NEON Points** (`lib/loyalty.ts` pure and tested, `lib/loyalty-store.ts`; 2026-12-18:
+  "كل متر بنقطة، وبس يجمع ١٠٠٠ متر بطلعله ٥٠ متر مربع مجانا"). A point for
+  every whole square metre, 50 m² free at every 1,000, again at every 1,000 after.
+  - **The metres are read from `Project.area`**, which is typed by hand
+    (`metresOf`: the first number, Arabic digits too), and **added up over the
+    client's projects**: this one plus every non-draft project with the same
+    phone (`phoneKey`, the last nine digits). No phone means this project alone.
+  - The payload carries `loyalty`; the app shows a card on the project's page
+    while there are points, and the rule on its first screen. An app talking to
+    a server from before it counts this project's area by itself.
+  - **Nothing records a reward being used**, and the manager has no screen for
+    points yet: the card says to tell the team.
+- **Notifications to clients** (`lib/client-notices.ts` pure and tested,
+  `lib/client-notice-store.ts`, migration `20261218200000_client_notices`;
+  2026-12-18: "نظام اشعارات متكامل"). Apart from the team's `Notification` /
+  `DeviceToken` tables on purpose: a client is a project, never an `Employee`.
+  - **`ClientNotice` is one row per project per notification** — the app's
+    inbox is read from these, so a client with notifications off, or who
+    installs the app next week, still finds it. The push is the same row sent
+    to every `ClientDevice` of the project through `sendApns` (the staff app's
+    APNs key; the topic is the token's own `bundleId`), with the unread count
+    as the icon's badge.
+  - **The manager sends from Client notifications in the admin menu**
+    (`/admin/client-notifications`, `lib/actions/client-notice-actions.ts`,
+    `requireAdmin`): to one project or to every published one (a tick confirms
+    "everyone"), sent as typed, with what went out and whether it was read.
+  - **The platform sends by itself** (`autoNotify`, each from `after()` in the
+    action that caused it): a design to approve, a message from the studio
+    (the staff app's comments route), photos / drawings / a document — **once a
+    day per project each** (`dedupeKey`) — and the project moving a stage. In
+    English and Arabic, by the phone's language. AppSetting
+    `client_notices_auto` = `"false"` turns them off (the switch is on that
+    screen). **Never for a project that is not published, and never for a
+    pricing file while pricing is hidden.**
+  - **The app's side**: `POST` / `DELETE /api/client/device`,
+    `GET` / `POST /api/client/notifications`, and `unreadNotices` on the
+    project's answer for the bell. In the app: `Core/Notices.swift`, the bell
+    on the project's page, the inbox (`Features/Notices`), and a card that asks
+    for the permission — never the system's question at launch. A tap opens the
+    section the notification names (`Presenter.go(to:)`). A debug build's token
+    is Apple's sandbox's. Replacing a project's link retires its phones.
+  - **Before it reaches a client:** the App ID `com.neonjo.client` needs the
+    Push Notifications capability and a new build has to go to the store; the
+    site needs rebuilding on the studio's PC (the migration runs on start).
 - **`GET /api/client/portfolio` asks for no code**: the studio's public work,
   the same as `/work` and read through the same store, for somebody who has the
   app and no code yet ("Our work" on the app's first screen, with the studio's

@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/admin-guard";
 import { deleteFile, saveFile } from "@/lib/storage";
 import { refreshProject } from "@/lib/project-paths";
+import { after } from "next/server";
+import { clientGotFiles } from "@/lib/client-notice-store";
 
 function refresh(projectId: string) {
   refreshProject(projectId, { tab: "gallery" });
@@ -70,6 +72,8 @@ export async function addImage(projectId: string, spaceId: string, formData: For
     }
   }
 
+  // The client's app is told: once a day per project, however many photos.
+  after(() => clientGotFiles(projectId, "photos"));
   refresh(projectId);
 }
 
