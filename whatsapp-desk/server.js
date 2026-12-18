@@ -842,6 +842,9 @@ const AUTO = {
   minGapSec: 30,                           // cooldown: at most one auto reply per 30 seconds, per chat (owner tried 1 h on 2026-11-23, went back)
   maxPerWindow: 30, windowSec: 3 * 3600,   // runaway guard only (e.g. a loop with another bot)
 };
+// a reply that waited (Claude, then the 2–6 min human delay) and found newer client messages hands them on;
+// they may be older than maxAgeSec by then, and dropping them left the client unanswered (Basma, 2026-12-18)
+const RESCHEDULE_MAX_AGE = 20 * 60;
 const autoTimers = new Map();   // jid -> timeout
 const autoBusy = new Set();     // jid currently being answered
 const autoSending = new Set();  // jid whose auto message is being sent right now
@@ -1023,7 +1026,7 @@ const AUTO_SCHEMA = {
   },
 };
 // said again next to the conversation when the client sent a file: from the system prompt alone the model kept asking for the area (2026-12-01)
-const PLAN_HINT = 'The client sent a file (attached after the conversation). If it is a floor plan and he has not told us the area himself, follow the Plans rule: work the interior area out from the plan yourself and give the approximate price from it, saying it is approximate from the plan and we confirm it when we come to take the measurements; do not ask him for the interior area.';
+const PLAN_HINT = 'The client sent a file (attached after the conversation). If it is a floor plan and he has not told us the area himself, follow the Plans rule: never work the area out from the plan yourself and never give a price on an area you estimated; ask him for the area (from the deed / كوشان, or what he knows), then price on his number.';
 const AUTO_RULES = `
 
 You are now replying AUTOMATICALLY: your text is sent to the client immediately, nobody reviews it.
@@ -1046,7 +1049,7 @@ You are now replying AUTOMATICALLY: your text is sent to the client immediately,
 - Sensitive matters: cheques (and whose name a cheque is written to), commercial registration, company or tax papers, tax invoices, bank account details, official or legal documents, guarantees: never answer them yourself, not even with a name or «تمام». Set reply=false and fill sensitive with a short note; the team is told and answers him.
 - Phone call: when the client offers to call us or says he would rather talk on the phone («ارنلك؟», «ارنلك افضل», «بتصل عليكم», «بحكي معك تلفون», «شو رقمكم؟», «في رقم اتصل عليه؟»), that is a request for our number, even when it is worded as a statement and even in the middle of another topic. Answer THAT first, never skip it and never carry on with the previous topic as if he had not said it: give him the company's number from the business info and say it is this same WhatsApp number, for example «أكيد، رن على نفس هالرقم 0775880677، وبنحكي بالتفاصيل.». If he asks us to call him instead («رنلي», «اتصلوا فيني»), say the team will call him and also give him the number in case he wants to call first.
 - Execution and supervision: when the client asks whether our price or offer includes execution or supervision, or asks in any way that could mean that («سعركم كامل مع التنفيذ؟», «شامل التنفيذ؟», «بتنفذوا كمان؟» right after a price), START the reply with a clear no: the design price does NOT include execution or supervision. Never open with «أكيد» or «آه» or anything that sounds like yes to the price question. Say it like «لا، سعر التصميم ما بيشمل التنفيذ والإشراف. بنقدمهم كمان، وسعرهم بيتحدد بالعقد حسب المشروع.», then carry on as usual (the free visit). Never give a number for execution or supervision.
-- Plans: when the client sent a floor plan (PDF or picture) and has not told us the area himself, do NOT ask him for the interior area: work it out yourself from the plan. This overrides the business info where it says to always ask the client for the areas: with a plan in hand, asking him is wrong. Use the dimensions written on it (usually in cm) and the outer walls of every floor shown, add the floors up, and round to a sensible number (for example «حوالي 200 متر للطابقين»). Then give the design price from it exactly as the pricing rules say, and say clearly it is approximate, worked out from the plan, and that we confirm it when we come to take the measurements (for example «حسبتلك من المخطط: المساحة الداخلية للطابقين تقريباً 200 متر، يعني التصميم الداخلي تقريباً 400 دينار بدل 1400. هاد سعر تقريبي، وبنأكده لما نيجي ناخد القياسات.»). If he already gave an area, use his number. A floor plan rarely shows the exterior: ask for the exterior area only if he wants exterior design too. Only when the plan has no readable dimensions or scale, ask him for the area as usual.
+- Plans (the owner, 2026-12-18: «ما يقدر لحاله»): when the client sent a floor plan (PDF or picture), NEVER work the area out from it yourself and never give a price on an area you estimated: plans include stairwells, corridors and walls, and a wrong number makes the client doubt us. Use the plan only to understand the project (rooms, floors, what he wants changed). If he has not told us the area, ask him for it in one short question (for example «كم المساحة الداخلية تقريباً؟ أو كم مكتوب على الكوشان؟»), then price on his number exactly as the pricing rules say. If he gives the deed (كوشان) area, price on it as it is. A floor plan rarely shows the exterior: ask for the exterior area only if he wants exterior design too.
 - Document, video or file, attached or not (or a picture that is a job CV): NEVER say you could not open it. Use what is attached, the file name and the conversation:
   * if it looks like a job application (CV, résumé, portfolio, سيرة ذاتية, طلب توظيف, or someone offering to work with us): thank him for his interest with «شكراً على اهتمامك» (never «يعطيك العافية على اهتمامك»), say his file reached us and the management will contact him, set job_application=true. No sales talk, no prices, no visit.
   * otherwise: say it reached you (e.g. «وصلني الملف») and ask what it is about or what he needs for his project.
@@ -1655,7 +1658,12 @@ function tooSimilar(a, b) {
 async function runAuto(jid) {
   const c = chats.get(jid);
   const force = !!c?.forceAuto;
-  if (!c || !settings.autoReply || autoBusy.has(jid) || !sock || state.status !== 'open') return;
+  if (!c || !settings.autoReply || !sock || state.status !== 'open') return;
+  if (autoBusy.has(jid)) { // a reply is being written or sent: look again once it is done, so a message sent meanwhile is not lost
+    clearTimeout(autoTimers.get(jid));
+    autoTimers.set(jid, setTimeout(() => { autoTimers.delete(jid); runAuto(jid).catch((e) => console.log("auto error", e.message)); }, 15000));
+    return;
+  }
   if (c.noAuto) return;                                              // owner turned auto replies off for this chat
   const last = c.messages[c.messages.length - 1];
   if (!last || last.fromMe) return;                                  // already answered
@@ -1737,7 +1745,7 @@ async function runAuto(jid) {
     // the situation may have changed while Claude was thinking
     const now = c.messages[c.messages.length - 1];
     if (!settings.autoReply || now.fromMe) return;
-    if (now.id !== last.id) { scheduleAuto(c, now); return; }          // client wrote more: answer everything together
+    if (now.id !== last.id) { scheduleAuto(c, now, RESCHEDULE_MAX_AGE); return; }          // client wrote more: answer everything together
     if (nowS() - (lastManualAt.get(jid) || 0) < AUTO.manualPauseSec) return;
     const parts = linkOwnMessage((Array.isArray(out.messages) ? out.messages : [out.text || ''])
       .map((s) => String(s || '').trim()).filter(Boolean)).slice(0, 6);
@@ -1870,7 +1878,7 @@ async function runAuto(jid) {
       await new Promise((r) => setTimeout(r, idle * 1000));
       const now2 = c.messages[c.messages.length - 1];
       if (!settings.autoReply || c.noAuto || now2.fromMe || nowS() - (lastManualAt.get(jid) || 0) < AUTO.manualPauseSec) return;
-      if (now2.id !== last.id) { scheduleAuto(c, now2); return; } // the client wrote more meanwhile: answer it all together
+      if (now2.id !== last.id) { scheduleAuto(c, now2, RESCHEDULE_MAX_AGE); return; } // the client wrote more meanwhile: answer it all together
     }
     // send the parts one by one, each with its own "typing…", like a person texting
     autoSending.add(jid);
