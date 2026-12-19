@@ -11,6 +11,23 @@ function refresh(projectId: string) {
   refreshProject(projectId, { tab: "gallery" });
 }
 
+// A cover is the address of one of the gallery's photos. Deleting that photo
+// deletes the file, so a cover still pointing at it draws a broken picture
+// (Apartment - Interior Design, 2026-12-19): move it to the gallery's first
+// remaining photo, or clear it when none is left.
+async function keepCoverAlive(projectId: string, removed: (string | null)[]) {
+  const urls = removed.filter((u): u is string => Boolean(u));
+  if (!urls.length) return;
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { coverImageUrl: true } });
+  if (!project?.coverImageUrl || !urls.includes(project.coverImageUrl)) return;
+  const next = await prisma.galleryImage.findFirst({
+    where: { space: { projectId }, imageUrl: { notIn: urls } },
+    orderBy: [{ space: { order: "asc" } }, { order: "asc" }, { createdAt: "asc" }],
+    select: { imageUrl: true },
+  });
+  await prisma.project.update({ where: { id: projectId }, data: { coverImageUrl: next?.imageUrl ?? null } });
+}
+
 export async function createSpace(projectId: string, formData: FormData) {
   await requireStaff();
   const name = String(formData.get("name") ?? "").trim();
@@ -30,6 +47,7 @@ export async function deleteSpace(projectId: string, id: string) {
     }
   }
   await prisma.gallerySpace.delete({ where: { id } });
+  await keepCoverAlive(projectId, space?.images.map((i) => i.imageUrl) ?? []);
   refresh(projectId);
 }
 
@@ -85,5 +103,6 @@ export async function deleteImage(projectId: string, id: string) {
     await deleteFile(image.beforeImageUrl);
   }
   await prisma.galleryImage.delete({ where: { id } });
+  await keepCoverAlive(projectId, [image?.imageUrl ?? null]);
   refresh(projectId);
 }
