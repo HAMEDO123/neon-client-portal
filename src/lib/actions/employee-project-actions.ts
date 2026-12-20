@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { fillCoverIfEmpty } from "@/lib/project-cover";
 import { prisma } from "@/lib/db";
 import { requireEmployee } from "@/lib/employee-session";
 import { notifyAdmin } from "@/lib/admin-notifications";
@@ -190,6 +191,7 @@ export async function addProjectImage(projectId: string, spaceId: string, formDa
       order: count,
     },
   });
+  await fillCoverIfEmpty(projectId);
 
   // Keyed on the room and the day, so eight photos from one site visit reach
   // the manager as one notification rather than eight. The engine's unique

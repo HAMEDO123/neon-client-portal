@@ -1,4 +1,5 @@
 import { NextResponse, after } from "next/server";
+import { fillCoverIfEmpty } from "@/lib/project-cover";
 import { requireMobileAuth } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
 import { saveFile } from "@/lib/storage";
@@ -63,6 +64,7 @@ export async function POST(
     uploaded.push({ id: image.id, imageUrl: image.imageUrl, caption: image.caption });
     order += 1;
   }
+  if (uploaded.length > 0) await fillCoverIfEmpty(id);
   if (uploaded.length > 0) after(() => clientGotFiles(id, "photos"));
 
   return NextResponse.json({ spaceId, uploaded });
