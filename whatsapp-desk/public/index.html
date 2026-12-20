@@ -74,6 +74,7 @@
   .chip[data-filter]:not([data-filter="all"]).on { background: var(--c); color: #fff; }
   .chip .n { font-weight: 700; margin-inline-start: 5px; }
   .chip .n:empty { display: none; }
+  .chip[data-filter="small"] .n { margin-inline-start: 7px; padding: 0 6px; border-radius: 8px; background: rgba(0,0,0,.25); }
   .chip.zero { opacity: .45; }
   .brief-row { display: flex; align-items: center; gap: 15px; padding-inline-start: 13px; cursor: pointer; flex: none; height: 64px; }
   .brief-row:hover { background: var(--hover); } .brief-row.on { background: var(--active); }
@@ -385,7 +386,7 @@
       <span class="chip on" data-filter="all">الكل</span>
       <span class="chip" data-filter="critical">حرج<b class="n"></b></span>
       <span class="chip" data-filter="needs">يحتاجك<b class="n"></b></span>
-      <span class="chip" data-filter="small">15 م²<b class="n"></b></span>
+      <span class="chip" data-filter="small"><bdi>15 م²</bdi><b class="n"></b></span>
       <span class="chip" data-filter="voice">صوتية<b class="n"></b></span>
       <span class="chip" data-filter="job">توظيف<b class="n"></b></span>
       <span class="chip" data-filter="appt">مواعيد<b class="n"></b></span>
