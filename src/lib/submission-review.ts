@@ -181,6 +181,14 @@ export async function sendBack(submissionId: string, reason: string | null, acto
 /** How long a proof is left to be completed before it can be sent back by itself. */
 export const RETURN_GRACE_MS = 5 * 60 * 1000;
 
+/**
+ * Maintenance jobs are never sent back by the check — they wait for the
+ * manager (2026-12-20, the owner: «تاسكات الصيانه سيبك منها»).
+ */
+export function neverReturnedByItself(title: string | null | undefined): boolean {
+  return /صيان/.test(title ?? "");
+}
+
 /** The outcomes of a check that send a plan job back by itself. */
 export function returnsByItself(outcome: Outcome): boolean {
   return outcome === "changes-requested" || outcome === "clarification-required";
@@ -236,9 +244,10 @@ export async function returnIfShort(
   if (!returnsByItself(outcome)) return false;
   const first = await prisma.taskSubmission.findUnique({
     where: { id: submissionId },
-    select: { status: true, assignedTask: { select: { planTaskId: true } } },
+    select: { status: true, assignedTask: { select: { planTaskId: true, title: true } } },
   });
   if (!first || first.status !== "PENDING" || !first.assignedTask?.planTaskId) return false;
+  if (neverReturnedByItself(first.assignedTask.title)) return false;
 
   // Never send back a proof that is still arriving (2026-12-17, the owner: «تأكد منيح من الصور عشان ما
   // تنحسبله مش معموله وهو مخلصها»). Wait, then send back only if this is still the newest proof for the
@@ -256,9 +265,10 @@ export async function returnIfShort(
 async function sendBackIfStillShort(submissionId: string, reason: string) {
   const submission = await prisma.taskSubmission.findUnique({
     where: { id: submissionId },
-    select: { status: true, createdAt: true, assignedTaskId: true },
+    select: { status: true, createdAt: true, assignedTaskId: true, assignedTask: { select: { title: true } } },
   });
   if (!submission || submission.status !== "PENDING" || !submission.assignedTaskId) return false;
+  if (neverReturnedByItself(submission.assignedTask?.title)) return false;
   const newer = await prisma.taskSubmission.count({
     where: { assignedTaskId: submission.assignedTaskId, id: { not: submissionId }, createdAt: { gt: submission.createdAt } },
   });

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { returnReason, returnsByItself } from "../src/lib/submission-review";
+import { neverReturnedByItself, returnReason, returnsByItself } from "../src/lib/submission-review";
 
 // A monthly-plan job's proof is sent back by itself when the check finds it
 // short (2026-12-17). What must hold: only a gap or a proof that does not show
@@ -65,4 +65,11 @@ it("a send-back a restart interrupted is finished by the scheduler, once", () =>
   assert.match(review, /export async function sweepShortProofs/);
   assert.match(review, /where: \{ id: submissionId, status: "PENDING" \},\s*data: \{ status: "REJECTED" \}/);
   assert.match(readFileSync("src/app/api/cron/notifications/route.ts", "utf8"), /ran\.returns = await sweepShortProofs/);
+});
+
+// The owner, 2026-12-20: «تاسكات الصيانه سيبك منها».
+it("never sends a maintenance job back by itself", () => {
+  assert.equal(neverReturnedByItself("صيانة الشركة: فلاتر المكيفات ونظافتها"), true);
+  assert.equal(neverReturnedByItself("متابعة العيادة: تأسيس كهرباء الأسقف"), false);
+  assert.equal(neverReturnedByItself(null), false);
 });
