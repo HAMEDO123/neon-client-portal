@@ -55,7 +55,7 @@ export async function clockInFromApp(employeeId: string, raw: RawPosition, sourc
     place && seen.latitude !== null && seen.longitude !== null
       ? Math.round(distanceMetres({ latitude: seen.latitude, longitude: seen.longitude }, place))
       : null;
-  const keep = (outcome: "RECORDED" | "REPEATED" | "REFUSED", reason: string | null) =>
+  const keep = (outcome: "RECORDED" | "REPEATED" | "REFUSED" | "PENDING", reason: string | null) =>
     prisma.appClockAttempt
       .create({
         data: { employeeId, at: now, source, outcome, reason, ...seen, distanceMetres: distance },
@@ -69,6 +69,24 @@ export async function clockInFromApp(employeeId: string, raw: RawPosition, sourc
 
   try {
     const punch = await recordAppPunch(employeeId, readClockFix(raw, now), now);
+    if (punch.pending) {
+      // A clock-out from the app waits for the manager (2026-12-20, the owner:
+      // "when he click on it it sends an approval from the manager").
+      if (!punch.repeated) {
+        const attempt = await keep("PENDING", "Waiting for the manager's approval");
+        const who = await prisma.employee.findUnique({ where: { id: employeeId }, select: { name: true } });
+        const fix = readClockFix(raw, now);
+        await notifyAdmin({
+          type: "ATTENDANCE",
+          title: `${who?.name ?? "Somebody"} asks to clock out from the app at ${formatTimeIn(await getTimezone(), now) ?? ""}`,
+          message: `At ${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)} (±${Math.round(fix.accuracy)} m). Approve or decline it on Attendance. ${mapLink(fix)}`,
+          url: "/admin/attendance#app",
+          dedupeKey: `APP_CLOCK_OUT_REQUEST:${attempt?.id ?? `${employeeId}:${now.toISOString()}`}`,
+          employeeId,
+        }).catch(() => undefined);
+      }
+      return punch;
+    }
     await keep(punch.repeated ? "REPEATED" : "RECORDED", null);
     return punch;
   } catch (error) {
@@ -132,13 +150,25 @@ export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Dat
     orderBy: { at: "desc" },
     select: { id: true, at: true },
   });
-  if (last && isDoubleTap(last.at, now)) return { id: last.id, at: last.at, repeated: true, kind: null };
+  if (last && isDoubleTap(last.at, now)) return { id: last.id, at: last.at, repeated: true, kind: null, pending: false };
   // Once today has an arrival (the fingerprint's or the app's) a press is the
   // clock-out — 2026-12-06: "عشان يبصم خروج من التطبيق". From 2026-11-21 until
   // then the app clocked in only and the clock-out was on the fingerprint at
   // the studio. A punch is a read like the device's, so the day's last read is
   // its departure and a later press moves it later, as a second scan would.
   const kind: ClockKind = (await arrivedToday(employeeId, now)) ? "out" : "in";
+
+  // A clock-out from the app is a request, from anywhere: it counts once the
+  // manager approves it on Attendance (`decideAppClockOut`), 2026-12-20.
+  if (kind === "out") {
+    const asked = await prisma.appClockAttempt.findFirst({
+      where: { employeeId, outcome: "PENDING" },
+      orderBy: { at: "desc" },
+      select: { at: true },
+    });
+    if (asked && isDoubleTap(asked.at, now)) return { id: null, at: asked.at, repeated: true, kind, pending: true };
+    return { id: null, at: now, repeated: false, kind, pending: true };
+  }
 
   // And only from their place, for somebody the manager gave one
   // (APP_CLOCK_PLACES): "for wael clock in outside the office he should
@@ -167,7 +197,7 @@ export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Dat
     dedupeKey: `APP_CLOCK_IN:${row.id}`,
     employeeId,
   });
-  return { ...row, repeated: false, kind };
+  return { ...row, repeated: false, kind, pending: false };
 }
 
 /**
@@ -206,4 +236,9 @@ export async function myAppClock(employeeId: string, dayKey: string, timeZone: s
   return {
     punches: rows.map((row) => ({ time: formatTimeIn(timeZone, row.at) ?? "", link: mapLink(row) })),
   };
+}
+
+/** What somebody is told when their clock-out from the app is waiting for the manager. */
+export function pendingSentence(time: string) {
+  return `Your clock-out at ${time} was sent to the manager for approval. It counts once approved.`;
 }

@@ -1,4 +1,5 @@
 import { ChevronRight, Fingerprint } from "lucide-react";
+import { decideAppClockOut } from "@/lib/actions/app-clock-review-actions";
 import { prisma } from "@/lib/db";
 import { readClock, readDeviceUsers, type DeviceClock, type DeviceUser } from "@/lib/attendance-device";
 import { currentDeviceAddress } from "@/lib/attendance-locate";
@@ -350,7 +351,16 @@ function AppTryList({
   timezone: string;
 }) {
   if (tries.length === 0) return null;
-  const said = { RECORDED: "Clocked in", REPEATED: "Double tap — same punch", REFUSED: "Refused" } as Record<string, string>;
+  const said = {
+    RECORDED: "Clocked in",
+    REPEATED: "Double tap — same punch",
+    REFUSED: "Refused",
+    PENDING: "Clock-out — waiting for you",
+    APPROVED: "Clock-out approved",
+    DECLINED: "Clock-out declined",
+  } as Record<string, string>;
+  const tone = (outcome: string) =>
+    outcome === "REFUSED" || outcome === "DECLINED" ? "text-red-700" : outcome === "PENDING" ? "text-amber-700" : "text-emerald-700";
   return (
     <section className="mt-8">
       <h2 className="font-display text-lg font-semibold text-bark">Every try from the app</h2>
@@ -379,10 +389,18 @@ function AppTryList({
                   {formatDayIn(timezone, attempt.at)} · {formatTimeIn(timezone, attempt.at)}
                 </td>
                 <td className="px-4 py-2">
-                  <span className={attempt.outcome === "REFUSED" ? "font-medium text-red-700" : "font-medium text-emerald-700"}>
-                    {said[attempt.outcome] ?? attempt.outcome}
-                  </span>
+                  <span className={`font-medium ${tone(attempt.outcome)}`}>{said[attempt.outcome] ?? attempt.outcome}</span>
                   {attempt.reason ? <span className="block text-xs text-bark/60">{attempt.reason}</span> : null}
+                  {attempt.outcome === "PENDING" ? (
+                    <span className="mt-1 flex gap-2">
+                      <form action={decideAppClockOut.bind(null, attempt.id, true)}>
+                        <button className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-medium text-white">Approve</button>
+                      </form>
+                      <form action={decideAppClockOut.bind(null, attempt.id, false)}>
+                        <button className="rounded-full border border-red-300 px-3 py-1 text-xs font-medium text-red-700">Decline</button>
+                      </form>
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-4 py-2">
                   {attempt.latitude != null && attempt.longitude != null ? (

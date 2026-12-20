@@ -37,7 +37,8 @@ import {
 } from "@/lib/actions/assigned-task-actions";
 import { guarded, guardedAction, heard, param, optParam, str, oneOf, bool, RpcError, type ActionRegistry, type ReadRegistry } from "@/lib/mobile/rpc";
 import { locationPlanFor, reportLocation, setLocationPermission } from "@/lib/mobile/location-service";
-import { clockInFromApp, myAppClock } from "@/lib/app-clock-store";
+import { clockInFromApp, myAppClock, pendingSentence } from "@/lib/app-clock-store";
+import { Refusal } from "@/lib/refusal";
 import { writeAppDay } from "@/lib/attendance-sync";
 import { workDayKey } from "@/lib/attendance";
 import { PERMISSIONS } from "@/lib/staff-location";
@@ -403,6 +404,8 @@ export const actions: ActionRegistry = {
   "me/clock": guardedAction(requireEmployee, async ({ args }, me) => {
     const now = new Date();
     const punch = await clockInFromApp(me.id, { latitude: args[0], longitude: args[1], accuracy: args[2], fixedAt: args[3] }, "app", now);
+    // A clock-out waits for the manager; said as a sentence the app shows.
+    if (punch.pending) throw new Refusal(pendingSentence(formatTimeIn(await getTimezone(), punch.at) ?? ""));
     if (!punch.repeated) await writeAppDay(me.id, now);
     return { ok: true, time: formatTimeIn(await getTimezone(), punch.at) ?? "" };
   }),

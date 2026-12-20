@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireEmployee } from "@/lib/employee-session";
-import { clockInFromApp } from "@/lib/app-clock-store";
+import { clockInFromApp, pendingSentence } from "@/lib/app-clock-store";
 import { writeAppDay } from "@/lib/attendance-sync";
 import { Refusal } from "@/lib/refusal";
 import { getTimezone } from "@/lib/settings";
@@ -25,6 +25,7 @@ export async function clockFromApp(position: {
   try {
     const now = new Date();
     const punch = await clockInFromApp(employee.id, position, "web", now);
+    if (punch.pending) return { ok: false, error: pendingSentence(formatTimeIn(await getTimezone(), punch.at) ?? "") };
     if (!punch.repeated) await writeAppDay(employee.id, now);
 
     revalidatePath("/employee");
