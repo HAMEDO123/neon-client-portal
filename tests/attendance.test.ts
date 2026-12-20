@@ -439,6 +439,17 @@ describe("a day that is always eight hours", () => {
     );
   });
 
+  // The owner, 2026-12-20: "بصم تسعه ونص بتنحسب عشرة".
+  it("counts an early clock-in from the next whole hour, from 2026-12-20", () => {
+    const wael = { ...studio, fromArrival: true, graceMinutes: 5 };
+    const DAY = "2026-12-21";
+    assert.equal(endOfDayMinutes(wael, DAY, "09:30"), 18 * 60, "9:30 counts as 10, ends at 6");
+    assert.equal(endOfDayMinutes(wael, DAY, "09:05"), 17 * 60, "within the allowance of 9");
+    assert.equal(endOfDayMinutes(wael, DAY, "09:06"), 18 * 60, "a minute past it is 10");
+    assert.equal(endOfDayMinutes(wael, DAY, "10:30"), 19 * 60, "never later than the studio's end");
+    assert.equal(endOfDayMinutes(wael, "2026-12-19", "09:15"), 17 * 60 + 15, "days before keep the minute");
+  });
+
   // The owner, 2026-11-21: on Saturday the late hour is just deducted; the
   // day still ends at 6 PM. Earlier Saturdays keep the old rule.
   it("does not let a Saturday's lateness be made up, from 2026-11-21", () => {

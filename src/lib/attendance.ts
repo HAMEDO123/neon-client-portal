@@ -230,6 +230,13 @@ export function lateStaysLate(dayKey: string) {
 /** The first day `WorkHours.fromArrival` counts; days before it keep the studio's end. */
 export const DAY_FROM_ARRIVAL_FROM = "2026-12-07";
 
+/**
+ * From this day an early clock-in counts from the next whole hour, as every
+ * other end of day here does (the owner, 2026-12-20: "بصم تسعه ونص بتنحسب
+ * عشرة"): 9:30 is 10:00 and ends at 6, 9:05 with five minutes' grace is 9:00.
+ */
+export const ARRIVAL_WHOLE_HOUR_FROM = "2026-12-20";
+
 export function endOfDayMinutes(
   hours: WorkHours,
   dayKey: string,
@@ -260,7 +267,11 @@ export function endOfDayMinutes(
   const start = minutesOf(today.start);
   const arrived = minutesOf(arrival);
   if (today.fromArrival && dayKey >= DAY_FROM_ARRIVAL_FROM && start != null && arrived != null && arrived < start) {
-    return arrived + (end - start) + away;
+    const counted =
+      dayKey >= ARRIVAL_WHOLE_HOUR_FROM
+        ? Math.min(start, Math.ceil(Math.max(0, arrived - graceMinutes) / 60) * 60)
+        : arrived;
+    return counted + (end - start) + away;
   }
 
   return end + late + away;
