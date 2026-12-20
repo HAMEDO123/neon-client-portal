@@ -1780,6 +1780,9 @@ async function runAuto(jid) {
       if (!c.farSmall) console.log(new Date().toISOString(), 'auto: outside our areas and under 200 m² (kept for the 7 PM list)', c.name || jid, '-', note || c.region.area);
       c.farSmall = { since: nowS(), ...(c.farSmall || {}), ts: nowS(), area: c.region.area, note: note || c.farSmall?.note || '' };
     } else if (c.farSmall && (c.region?.where === 'inside' || c.region?.area >= 200 || out.existing_client)) delete c.farSmall;
+    // a small job (15 m² or less, one wall, a corner, one piece): the list shows «15 م²» for it (the owner, 2026-12-20)
+    if (out.small_job && !out.existing_client) { if (!c.smallJob) saveSoon(); c.smallJob = { ts: nowS(), area }; }
+    else if (c.smallJob && (area > 15 || out.existing_client)) { delete c.smallJob; saveSoon(); }
     if (region || area) saveSoon();
     if (out.asks_if_bot && !out.critical) {
       console.log(new Date().toISOString(), 'auto: client asks if it is a bot, team told', c.name || jid);
@@ -2012,6 +2015,7 @@ function summary(c) {
     call: !!(ins && isCurrent(ins, c) && ins.call),
     needsYou: c.needsYou || null,
     critical: c.critical || null,
+    small: !!(c.smallJob || c.smallVisitAsked || (c.region?.area > 0 && c.region.area <= 15) || /مشروع صغير/.test(c.needsYou?.reason || '')),
     job: !!c.job,
     noAuto: !!c.noAuto,
     teamBot: !!c.teamBot,

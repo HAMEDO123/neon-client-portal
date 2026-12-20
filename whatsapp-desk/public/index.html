@@ -65,7 +65,7 @@
   .chip:hover { filter: brightness(1.15); }
   .chip.on { background: rgba(0,168,132,.2); color: var(--accent); }
   /* status chips use the same colors as the chat rows */
-  .chip[data-filter="critical"] { --c: #d92d3a; } .chip[data-filter="needs"] { --c: #e5484d; }
+  .chip[data-filter="critical"] { --c: #d92d3a; } .chip[data-filter="needs"] { --c: #e5484d; } .chip[data-filter="small"] { --c: #14b8a6; }
   .chip[data-filter="voice"] { --c: #e08e0b; } .chip[data-filter="job"] { --c: #8b5cf6; }
   .chip[data-filter="appt"] { --c: #00a884; } .chip[data-filter="call"] { --c: #0ea5e9; }
   .chip[data-filter="waiting"] { --c: #d97706; } .chip[data-filter="revive"] { --c: #c2410c; }
@@ -181,6 +181,7 @@
   .tag.call { background: rgba(0,168,132,.18); color: var(--accent); }
   .tag.needs { background: var(--t-high-bg); color: var(--t-high); }
   .tag.critical { background: #d92d3a; color: #fff; }
+  .tag.small { background: rgba(20,184,166,.18); color: #2dd4bf; font-weight: 600; }
   /* one color per status: tag + whole chat row */
   .tag.voice { background: rgba(245,158,11,.2); color: #c2780a; }
   .tag.job { background: rgba(139,92,246,.18); color: #7c4ddb; }
@@ -192,6 +193,7 @@
   .tag.call { background: rgba(14,165,233,.18); color: #0b84bb; }
   .item { border-inline-start: 5px solid transparent; padding-inline-start: 8px !important; }
   .item.s-critical { background: rgba(217,45,58,.16); border-inline-start-color: #d92d3a; }
+  .item.s-small    { background: rgba(20,184,166,.08); border-inline-start-color: #14b8a6; }
   .item.s-needs    { background: rgba(229,72,77,.08); border-inline-start-color: #f08a8d; }
   .item.s-voice    { background: rgba(245,158,11,.12); border-inline-start-color: #f59e0b; }
   .item.s-job      { background: rgba(139,92,246,.10); border-inline-start-color: #8b5cf6; }
@@ -383,6 +385,7 @@
       <span class="chip on" data-filter="all">الكل</span>
       <span class="chip" data-filter="critical">حرج<b class="n"></b></span>
       <span class="chip" data-filter="needs">يحتاجك<b class="n"></b></span>
+      <span class="chip" data-filter="small">15 م²<b class="n"></b></span>
       <span class="chip" data-filter="voice">صوتية<b class="n"></b></span>
       <span class="chip" data-filter="job">توظيف<b class="n"></b></span>
       <span class="chip" data-filter="appt">مواعيد<b class="n"></b></span>
@@ -631,6 +634,7 @@ function showView(v) {
 /** the most urgent status of a chat decides the row color */
 function rowState(c) {
   if (c.critical) return 's-critical';
+  if (c.small) return 's-small';
   if (c.needsYou) return 's-needs';
   if (c.voice) return 's-voice';
   if (c.job) return 's-job';
@@ -649,7 +653,8 @@ const FILTERS = {
   revive: (c) => c.tag === 'revive',
   call: (c) => c.call && c.tag !== 'done',
   critical: (c) => !!c.critical,
-  needs: (c) => !!c.needsYou,
+  needs: (c) => !!c.needsYou && !c.small,
+  small: (c) => !!c.small,
   voice: (c) => !!c.voice,
   job: (c) => !!c.job,
   appt: (c) => !!c.appointment,
@@ -664,7 +669,7 @@ function renderList() {
     <div class="item ${c.jid === active ? 'active' : ''} ${rowState(c)}" data-jid="${esc(c.jid)}">
       <div class="avatar">${avatarInner(c.name)}</div>
       <div class="item-body">
-        <div class="row"><span class="name" dir="${nd(c.name)}">${esc(c.name)}</span>${c.voice ? '<span class="tag voice" title="وصلت رسالة صوتية، اسمعها من هاتفك">صوتية</span>' : ''}${c.job ? '<span class="tag job" title="طلب توظيف: الإدارة وُعدت بالتواصل">توظيف</span>' : ''}${c.noAuto ? '<span class="tag noauto" title="الرد التلقائي موقوف في هذه المحادثة">بدون رد تلقائي</span>' : ''}${c.critical ? `<span class="tag critical" title="${esc(c.critical.reason)}">حرج</span>` : c.needsYou ? `<span class="tag needs" title="${esc(c.needsYou.reason)}">يحتاجك</span>` : c.appointment ? `<span class="tag apptag" title="${esc(c.appointment.text)}">موعد</span>` : c.call && c.tag !== 'done' ? `<span class="tag call">${CALL_TAG}</span>` : c.tag && c.tag !== 'done' ? `<span class="tag ${c.tag}">${TAGS[c.tag]}</span>` : ''}<span class="spacer"></span><span class="time ${c.unread ? 'unread' : ''}">${fmtTime(c.lastTs)}</span></div>
+        <div class="row"><span class="name" dir="${nd(c.name)}">${esc(c.name)}</span>${c.voice ? '<span class="tag voice" title="وصلت رسالة صوتية، اسمعها من هاتفك">صوتية</span>' : ''}${c.job ? '<span class="tag job" title="طلب توظيف: الإدارة وُعدت بالتواصل">توظيف</span>' : ''}${c.noAuto ? '<span class="tag noauto" title="الرد التلقائي موقوف في هذه المحادثة">بدون رد تلقائي</span>' : ''}${c.critical ? `<span class="tag critical" title="${esc(c.critical.reason)}">حرج</span>` : c.small ? `<span class="tag small" title="${esc(c.needsYou?.reason || 'مشروع صغير: 15 متر أو أقل')}">15 م²</span>` : c.needsYou ? `<span class="tag needs" title="${esc(c.needsYou.reason)}">يحتاجك</span>` : c.appointment ? `<span class="tag apptag" title="${esc(c.appointment.text)}">موعد</span>` : c.call && c.tag !== 'done' ? `<span class="tag call">${CALL_TAG}</span>` : c.tag && c.tag !== 'done' ? `<span class="tag ${c.tag}">${TAGS[c.tag]}</span>` : ''}<span class="spacer"></span><span class="time ${c.unread ? 'unread' : ''}">${fmtTime(c.lastTs)}</span></div>
         <div class="row"><span class="preview" dir="auto">${c.last ? (c.last.fromMe ? '<span class="tick">✓</span>' : '') + esc(c.last.text) : ''}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
       </div>
     </div>`).join('') : `<div class="empty">${emptyMsg}</div>`;
