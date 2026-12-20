@@ -5,6 +5,10 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/admin-guard";
 import { refreshProject } from "@/lib/project-paths";
 import { logActivity } from "@/lib/activity";
+import { after } from "next/server";
+import { notifyAdmin } from "@/lib/admin-notifications";
+import { managerEmployeeId } from "@/lib/manager-account";
+import { dispatchNotification } from "@/lib/notifications/engine";
 
 // Two audiences in one file, so each half says which it is. Adding an action
 // here means deciding which side it belongs to first.
@@ -24,11 +28,40 @@ export async function createComment(token: string, formData: FormData) {
   const refLabel = String(formData.get("refLabel") ?? "").trim() || null;
   if (!message) return;
 
-  await prisma.comment.create({
+  const comment = await prisma.comment.create({
     data: { projectId: project.id, authorName, message, refLabel, authorType: "CLIENT" },
   });
   await logActivity(project.id, "commented", refLabel ?? undefined);
+  // The manager is told at once (2026-12-20: "لما حدا يكتب فيد باك خليها يوصلنا
+  // اشعار") — the admin bell and their phone. After the answer, so a slow push
+  // never holds up the client's page.
+  after(() => tellManagerOfFeedback(project.id, project.name, comment.id, authorName, refLabel, message));
   revalidatePath(`/p/${token}`);
+}
+
+async function tellManagerOfFeedback(
+  projectId: string,
+  projectName: string,
+  commentId: string,
+  authorName: string,
+  refLabel: string | null,
+  message: string
+) {
+  const title = `New feedback from ${authorName} on ${projectName}`;
+  const text = (refLabel ? `${refLabel}: ` : "") + (message.length > 180 ? `${message.slice(0, 177)}…` : message);
+  const url = `/admin/projects/${projectId}/comments`;
+  await notifyAdmin({ type: "CHAT_MESSAGE", title, message: text, url, dedupeKey: `CLIENT_FEEDBACK:${commentId}` });
+  const managerId = await managerEmployeeId().catch(() => null);
+  if (managerId) {
+    await dispatchNotification({
+      employeeId: managerId,
+      type: "SYSTEM_NOTIFICATION",
+      title,
+      message: text,
+      url,
+      dedupeKey: `CLIENT_FEEDBACK:${commentId}`,
+    }).catch(() => undefined);
+  }
 }
 
 // ---------- The studio ----------
