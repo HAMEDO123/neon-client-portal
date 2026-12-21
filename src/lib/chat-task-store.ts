@@ -1,4 +1,5 @@
 import type { TaskPriority } from "@/generated/prisma/enums";
+import { daysAfterClockOut } from "@/lib/after-clock-out";
 import { prisma } from "@/lib/db";
 import { messageSelect } from "@/lib/chat";
 import { chatTaskSelect } from "@/lib/chat-task-select";
@@ -72,6 +73,15 @@ export type NewChatTask = {
  */
 export async function createChatTaskRecords(input: NewChatTask) {
   const from = daysBetween(input.todayKey, input.dueDayKey) >= 0 ? input.todayKey : input.dueDayKey;
+  // Anybody already clocked out gets their part on their next working day.
+  const daysFor = new Map(
+    await Promise.all(
+      input.assigneeIds.map(
+        async (employeeId) =>
+          [employeeId, await daysAfterClockOut(employeeId, dayKeyToDate(from), dayKeyToDate(input.dueDayKey))] as const
+      )
+    )
+  );
 
   return prisma.$transaction(async (tx) => {
     const message = await tx.chatMessage.create({
@@ -103,8 +113,8 @@ export async function createChatTaskRecords(input: NewChatTask) {
             employeeId,
             title: input.title,
             note: input.description,
-            startDay: dayKeyToDate(from),
-            endDay: dayKeyToDate(input.dueDayKey),
+            startDay: daysFor.get(employeeId)!.startDay,
+            endDay: daysFor.get(employeeId)!.endDay,
             priority: input.priority,
           })),
         },

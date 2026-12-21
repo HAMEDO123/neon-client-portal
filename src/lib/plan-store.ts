@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { daysAfterClockOut } from "@/lib/after-clock-out";
 import { getTimezone, getWorkHours } from "@/lib/settings";
 import { dayKeyIn, dayKeyToDate } from "@/lib/time";
 import { isWorkingDay } from "@/lib/work-hours";
@@ -39,6 +40,8 @@ export async function ensureTodaysPlan(now = new Date()) {
   let made = 0;
   for (const row of rows) {
     try {
+      // A row released after its person clocked out is due their next working day.
+      const days = await daysAfterClockOut(row.employeeId, day, day, now);
       await prisma.assignedTask.create({
         data: {
           employeeId: row.employeeId,
@@ -47,8 +50,8 @@ export async function ensureTodaysPlan(now = new Date()) {
           acceptance: row.acceptance,
           priority: row.priority,
           estimateHours: row.estimateHours,
-          startDay: day,
-          endDay: day,
+          startDay: days.startDay,
+          endDay: days.endDay,
           planTaskId: row.id,
         },
       });

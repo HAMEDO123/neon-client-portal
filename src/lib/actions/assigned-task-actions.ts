@@ -1,5 +1,6 @@
 "use server";
 
+import { daysAfterClockOut } from "@/lib/after-clock-out";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireTaskAssigner, type Staff } from "@/lib/admin-guard";
@@ -121,6 +122,8 @@ export async function createAssignedTask(formData: FormData) {
   });
   if (!employee) throw new Error("That employee is not available.");
 
+  // Somebody already clocked out gets it on their next working day.
+  const days = await daysAfterClockOut(input.employeeId, input.startDay, input.endDay);
   const task = await prisma.assignedTask.create({
     data: {
       employeeId: input.employeeId,
@@ -128,8 +131,8 @@ export async function createAssignedTask(formData: FormData) {
       note: input.note,
       deliverable: input.deliverable,
       acceptance: input.acceptance,
-      startDay: input.startDay,
-      endDay: input.endDay,
+      startDay: days.startDay,
+      endDay: days.endDay,
       priority: input.priority,
       assignedById: assignedByOf(staff),
     },
@@ -366,14 +369,15 @@ export async function assignDraftedTasks(drafts: unknown): Promise<AssignDraftsR
   // and the order they were said in is the order they should appear in.
   const made = new Map<string, { ids: string[]; drafts: TaskDraft[] }>();
   for (const draft of ready) {
+    const days = await daysAfterClockOut(draft.employeeId, dayKeyToDate(draft.startKey), dayKeyToDate(draft.endKey));
     const task = await prisma.assignedTask.create({
       data: {
         employeeId: draft.employeeId,
         title: draft.title,
         note: draft.note,
         acceptance: draft.acceptance,
-        startDay: dayKeyToDate(draft.startKey),
-        endDay: dayKeyToDate(draft.endKey),
+        startDay: days.startDay,
+        endDay: days.endDay,
         priority: draft.priority,
         assignedById: assignedByOf(staff),
       },

@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { daysAfterClockOut } from "@/lib/after-clock-out";
 import { prisma } from "@/lib/db";
 import { getSetting, getTimezone, getWorkHours } from "@/lib/settings";
 import { dayKeyToDate, hourIn, todayKey } from "@/lib/time";
@@ -76,7 +77,9 @@ export async function createClientCallTask(card: DeskCallCard): Promise<{ taskId
   if (dropped) throw new CallRefusal("The manager took this client's call off the list.");
 
   const [timeZone, hours] = await Promise.all([getTimezone(), getWorkHours()]);
-  const day = dayKeyToDate(callDay(card.when, todayKey(timeZone), hours));
+  const called = dayKeyToDate(callDay(card.when, todayKey(timeZone), hours));
+  // Somebody already clocked out gets it on their next working day.
+  const day = (await daysAfterClockOut(employee.id, called, called)).startDay;
   const title = callTaskTitle(card);
 
   const task = await prisma.assignedTask.create({
@@ -98,7 +101,7 @@ export async function createClientCallTask(card: DeskCallCard): Promise<{ taskId
     employeeId: employee.id,
     type: "TASK_ASSIGNED",
     title: "New Task Assigned",
-    message: `${title} — today's job.`,
+    message: day.getTime() === called.getTime() ? `${title} — today's job.` : `${title} — for ${day.toISOString().slice(0, 10)}.`,
     url: jobUrl(task.id),
     dedupeKey: `ASSIGNED_TASK:${task.id}`,
     metadata: { days: 1 },

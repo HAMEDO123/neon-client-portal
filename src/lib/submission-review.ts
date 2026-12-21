@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { clockedOutToday } from "@/lib/after-clock-out";
 import { dispatchNotification } from "@/lib/notifications/engine";
 import { taskUrl } from "@/lib/notifications/types";
 import { recordStateChange } from "@/lib/task-state-log";
@@ -6,7 +7,7 @@ import { getTimezone, getWorkHours } from "@/lib/settings";
 import { WARN_MINUTES, chargesForSendingBack, redeployDay, redeploysOn, warningCopy, warningKey } from "@/lib/task-cutoff";
 import { chargeSentBack } from "@/lib/deduction-store";
 import { dateToDayKey, dayKeyIn, dayKeyToDate, wallClockIn } from "@/lib/time";
-import { minutesOf } from "@/lib/work-hours";
+import { minutesOf, nextWorkingDay } from "@/lib/work-hours";
 import { gapsFrom, questionsFrom, type CriterionCheck, type Outcome } from "@/lib/verification";
 
 // Settling a piece of evidence: what approving and sending back do to the work
@@ -102,7 +103,10 @@ export async function redeploy(assignedTaskId: string, employeeId: string) {
   const now = new Date();
   const todayKey = dayKeyIn(timeZone, now);
   if (!redeploysOn(todayKey)) return null;
-  const day = redeployDay(hours, todayKey);
+  // Sent back after its owner clocked out: due their next working day instead.
+  const day = (await clockedOutToday(employeeId, todayKey, now))
+    ? nextWorkingDay(hours, todayKey)
+    : redeployDay(hours, todayKey);
   const endKey = dateToDayKey(task.endDay);
   const startKey = dateToDayKey(task.startDay) ?? day;
   if (endKey !== day) {
