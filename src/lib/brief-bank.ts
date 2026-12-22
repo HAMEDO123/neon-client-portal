@@ -7,7 +7,7 @@
 // public/brief/<question>-<option>.jpg; `q` is the Pinterest search it was
 // picked from (scripts/brief-images), kept so a picture can be found again.
 
-export const SPACE_TYPES = ["apartment", "villa", "restaurant", "cafe", "office", "clinic", "shop"] as const;
+export const SPACE_TYPES = ["apartment", "villa", "restaurant", "cafe", "office", "clinic", "shop", "guestroom"] as const;
 export type SpaceType = (typeof SPACE_TYPES)[number];
 
 export const SPACE_LABELS: Record<SpaceType, { en: string; ar: string }> = {
@@ -18,9 +18,13 @@ export const SPACE_LABELS: Record<SpaceType, { en: string; ar: string }> = {
   office: { en: "Office", ar: "مكتب" },
   clinic: { en: "Clinic", ar: "عيادة" },
   shop: { en: "Shop / showroom", ar: "محل / معرض" },
+  guestroom: { en: "Guest room only", ar: "غرفة ضيوف بس" },
 };
 
 const HOME: SpaceType[] = ["apartment", "villa"];
+// One guest bedroom on its own (2026-12-22): the home style, materials, bed,
+// wardrobe and curtains — none of the other rooms.
+const GUEST: SpaceType[] = [...HOME, "guestroom"];
 const FOOD: SpaceType[] = ["restaurant", "cafe"];
 const WORK: SpaceType[] = ["office", "clinic", "shop"];
 const ALL: SpaceType[] = [...SPACE_TYPES];
@@ -99,7 +103,7 @@ export const QUESTIONS: BriefQuestion[] = [
     ],
   },
   {
-    id: "guests", section: "about", kind: "chips", max: 1, for: HOME,
+    id: "guests", section: "about", kind: "chips", max: 1, for: GUEST,
     en: "How often do you host guests?", ar: "قديش بتستقبل ضيوف؟",
     options: [
       o("rare", "Rarely", "قليل"),
@@ -165,7 +169,7 @@ export const QUESTIONS: BriefQuestion[] = [
 
   // ── Style ────────────────────────────────────────────────────────────────
   {
-    id: "style", section: "style", kind: "pick", max: 3, for: HOME,
+    id: "style", section: "style", kind: "pick", max: 3, for: GUEST,
     en: "Which of these feel like you?", ar: "أي ستايل بتحس إنه بشبهك؟",
     hintEn: "Pick up to 3 — trust your first reaction.", hintAr: "اختار لحد 3 — خليك مع أول إحساس.",
     options: [
@@ -414,7 +418,7 @@ export const QUESTIONS: BriefQuestion[] = [
     ],
   },
   {
-    id: "bed", section: "furniture", kind: "pick", max: 2, for: HOME,
+    id: "bed", section: "furniture", kind: "pick", max: 2, for: GUEST,
     en: "Bedroom — which bed?", ar: "غرفة النوم — أي تخت؟",
     options: [
       o("tall", "Tall upholstered headboard", "راسية منجدة عالية", "tall upholstered headboard bedroom"),
@@ -425,7 +429,7 @@ export const QUESTIONS: BriefQuestion[] = [
     ],
   },
   {
-    id: "wardrobe", section: "furniture", kind: "pick", max: 1, for: HOME,
+    id: "wardrobe", section: "furniture", kind: "pick", max: 1, for: GUEST,
     en: "Wardrobe?", ar: "الخزانة؟",
     options: [
       o("handleless", "Flat, no handles", "سادة بدون مسكات", "handleless floor to ceiling wardrobe modern bedroom"),

@@ -176,7 +176,7 @@ export function directionOf(type: SpaceType, answers: BriefAnswers) {
     if (!q || !Array.isArray(value)) return [] as string[];
     return q.options.filter((o) => value.includes(o.id)).map((o) => o.en);
   };
-  const styleQuestion = type === "apartment" || type === "villa" ? "style" : type === "restaurant" || type === "cafe" ? "foodstyle" : "workstyle";
+  const styleQuestion = type === "apartment" || type === "villa" || type === "guestroom" ? "style" : type === "restaurant" || type === "cafe" ? "foodstyle" : "workstyle";
   const lines: { label: string; value: string }[] = [];
   const add = (label: string, values: string[]) => {
     if (values.length) lines.push({ label, value: values.join(", ") });
