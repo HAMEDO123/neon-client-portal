@@ -1,4 +1,4 @@
-import { QUESTIONS, SECTIONS, isSpaceType, optionImage, type BriefQuestion, type SpaceType } from "@/lib/brief-bank";
+import { KEEP_OPTION, QUESTIONS, SECTIONS, isSpaceType, optionImage, optionsFor, type BriefQuestion, type SpaceType } from "@/lib/brief-bank";
 
 // The rules of the client style brief, pure so they can be tested: which
 // questions a client sees, what an answer may hold, and the short reading of
@@ -112,8 +112,10 @@ export function cleanAnswers(type: SpaceType, raw: unknown): BriefAnswers {
       continue;
     }
     if (!Array.isArray(value)) continue;
-    const allowed = new Set(q.options.map((o) => o.id));
-    const picked = [...new Set(value.filter((v): v is string => typeof v === "string" && allowed.has(v)))];
+    const allowed = new Set(optionsFor(q, type).map((o) => o.id));
+    let picked = [...new Set(value.filter((v): v is string => typeof v === "string" && allowed.has(v)))];
+    // "Same as what I have" stands alone.
+    if (picked.includes(KEEP_OPTION.id)) picked = [KEEP_OPTION.id];
     const most = q.max ?? 1;
     if (picked.length) out[q.id] = picked.slice(0, most);
   }
@@ -154,7 +156,7 @@ export function readAnswers(type: SpaceType, answers: BriefAnswers): { section: 
         const ids = Array.isArray(value) ? value : [];
         return {
           question,
-          chosen: question.options
+          chosen: optionsFor(question, type)
             .filter((o) => ids.includes(o.id))
             .map((o) => ({ id: o.id, en: o.en, ar: o.ar, image: optionImage(question, o), swatch: o.swatch })),
           text: typeof value === "string" ? value : null,
@@ -174,7 +176,7 @@ export function directionOf(type: SpaceType, answers: BriefAnswers) {
     const q = QUESTIONS.find((x) => x.id === id);
     const value = answers[id];
     if (!q || !Array.isArray(value)) return [] as string[];
-    return q.options.filter((o) => value.includes(o.id)).map((o) => o.en);
+    return optionsFor(q, type).filter((o) => value.includes(o.id)).map((o) => o.en);
   };
   const styleQuestion = type === "apartment" || type === "villa" || type === "guestroom" ? "style" : type === "restaurant" || type === "cafe" ? "foodstyle" : "workstyle";
   const lines: { label: string; value: string }[] = [];

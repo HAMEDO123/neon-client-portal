@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, Check, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SECTIONS, SPACE_LABELS, optionImage, type BriefOption, type BriefQuestion, type SpaceType } from "@/lib/brief-bank";
+import { KEEP_OPTION, SECTIONS, SPACE_LABELS, offersKeep, optionImage, type BriefOption, type BriefQuestion, type SpaceType } from "@/lib/brief-bank";
 import { greetingName, isAnswered, MAX_PHOTOS, PHOTOS_KEY, photosOf, photoSrc, questionsFor, type BriefAnswers } from "@/lib/brief";
 import { addBriefPhoto, removeBriefPhoto, saveBriefAnswers, submitBrief } from "@/lib/actions/brief-actions";
 import { compressInBrowser } from "@/lib/client-image-compress";
@@ -112,7 +112,15 @@ export function BriefFlow(props: {
   function toggle(q: BriefQuestion, option: BriefOption, index: number) {
     const most = q.max ?? 1;
     const current = latest.current[q.id];
-    const held = Array.isArray(current) ? current : [];
+    const held = (Array.isArray(current) ? current : []).filter((id) => id !== KEEP_OPTION.id);
+    // "Same as what I have" (guest room) stands alone and moves on.
+    if (option.id === KEEP_OPTION.id) {
+      const wasKept = Array.isArray(current) && current.includes(KEEP_OPTION.id);
+      setWarn(null);
+      setAnswer(q, wasKept ? [] : [KEEP_OPTION.id], index);
+      if (!wasKept) setTimeout(() => go(index + 1), 380);
+      return;
+    }
     if (most === 1) {
       const chosen = held[0] === option.id ? [] : [option.id];
       setAnswer(q, chosen, index);
@@ -331,6 +339,21 @@ export function BriefFlow(props: {
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {offersKeep(q, props.spaceType) && (
+          <div className="mt-5 flex justify-center">
+            <button
+              onClick={() => toggle(q, KEEP_OPTION, index)}
+              className={cn(
+                "rounded-full border px-5 py-3 text-base font-medium shadow-sm transition-all",
+                held.includes(KEEP_OPTION.id) ? "scale-105 border-clay bg-clay text-white shadow-md" : "border-ink/10 bg-white/80 hover:border-clay/40"
+              )}
+            >
+              {held.includes(KEEP_OPTION.id) && <Check size={15} className="me-1.5 inline -translate-y-px" />}
+              {KEEP_OPTION[lang]}
+            </button>
           </div>
         )}
 

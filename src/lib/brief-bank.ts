@@ -714,6 +714,23 @@ export function optionImage(question: BriefQuestion, option: BriefOption) {
   return option.q ? `/brief/${question.id}-${option.id}.jpg` : null;
 }
 
+/**
+ * A guest room in a home that is already furnished (2026-12-22): every choice
+ * can also be "the same as what I have", so the room matches the rest of the
+ * house. Only on the guest-room brief, and never on a written answer.
+ */
+export const KEEP_OPTION: BriefOption = { id: "keep", en: "Same as what I have — no change", ar: "زي الموجود عندي — ما بدي أغيّر" };
+const NO_KEEP = new Set(["guests"]);
+
+export function offersKeep(question: BriefQuestion, type: SpaceType) {
+  return type === "guestroom" && question.kind !== "text" && !NO_KEEP.has(question.id);
+}
+
+/** The options a client of this kind of place is offered on a question. */
+export function optionsFor(question: BriefQuestion, type: SpaceType): BriefOption[] {
+  return offersKeep(question, type) ? [...question.options, KEEP_OPTION] : question.options;
+}
+
 export function isSpaceType(value: string): value is SpaceType {
   return (SPACE_TYPES as readonly string[]).includes(value);
 }

@@ -116,3 +116,15 @@ describe("who the brief says hello to", () => {
     assert.equal(greetingName("Abu"), "Abu");
   });
 });
+
+describe("the guest room's 'same as what I have'", () => {
+  it("is offered on every choice of a guest-room brief, and stands alone", () => {
+    const answers = cleanAnswers("guestroom", { style: ["modern", "keep"], guests: ["keep"], bed: ["low"] });
+    assert.deepEqual(answers.style, ["keep"]);
+    assert.equal(answers.guests, undefined);
+    assert.deepEqual(answers.bed, ["low"]);
+  });
+  it("is not offered anywhere else", () => {
+    assert.equal(cleanAnswers("apartment", { style: ["keep"] }).style, undefined);
+  });
+});
