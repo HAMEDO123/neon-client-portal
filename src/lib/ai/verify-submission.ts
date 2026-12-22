@@ -1,4 +1,3 @@
-import { returnIfShort } from "@/lib/submission-review";
 import { prisma } from "@/lib/db";
 import { ASSISTANT_MODEL, describeAiError, getAiClient, isAiConfigured } from "@/lib/ai/client";
 import {
@@ -326,8 +325,8 @@ export async function verifySubmission(
 
     const outcome = outcomeOf(checks, settled);
     await store(submissionId, checks, outcome);
-    // A monthly-plan job goes back by itself when its proof is short.
-    await returnIfShort(submissionId, outcome, checks).catch(() => false);
+    // Nothing goes back by itself any more (2026-12-22, the owner: "شيل الارجاع
+    // التلقائي"): every proof waits for the manager. returnIfShort is kept unused.
     return { ok: true, outcome, checks };
   } catch (error) {
     return { ok: false, error: describeAiError(error) };

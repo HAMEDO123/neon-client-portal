@@ -182,8 +182,9 @@ async function run(request: Request) {
     }));
   }
 
-  // The monthly plan (lib/plan-store.ts): today's plan jobs, the same way.
-  if (forced === "plan" || forced === "routines" || !forced) {
+  // The monthly plan (lib/plan-store.ts): no longer released by itself
+  // (2026-12-22, the owner); only when ?job=plan is asked for by name.
+  if (forced === "plan") {
     ran.plan = await ensureTodaysPlan(new Date()).catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));
@@ -195,7 +196,8 @@ async function run(request: Request) {
   // and charge each thing once. It reports rather than throws.
   // Plan jobs whose proof was found short and whose send-back a restart
   // interrupted (lib/submission-review.ts `sweepShortProofs`).
-  if (forced === "returns" || !forced) {
+  // Off since 2026-12-22 ("شيل الارجاع التلقائي"): only when asked for by name.
+  if (forced === "returns") {
     ran.returns = await sweepShortProofs(new Date()).catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));

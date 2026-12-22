@@ -34,13 +34,15 @@ describe("a plan job sent back by itself", () => {
     assert.ok(reason.length <= 2000);
   });
 
-  it("is limited to plan jobs still waiting, and runs after the check is stored", () => {
+  it("is limited to plan jobs still waiting, and is switched off (2026-12-22)", () => {
     const review = readFileSync(join(__dirname, "../src/lib/submission-review.ts"), "utf8");
     assert.match(review, /first\.status !== "PENDING" \|\| !first\.assignedTask\?\.planTaskId/);
+    // The owner: "شيل الارجاع التلقائي" — every proof waits for the manager.
     const verify = readFileSync(join(__dirname, "../src/lib/ai/verify-submission.ts"), "utf8");
-    assert.ok(
-      verify.indexOf("await store(submissionId, checks, outcome)") < verify.indexOf("returnIfShort(submissionId, outcome, checks)")
-    );
+    assert.ok(!verify.includes("returnIfShort("));
+    const cron = readFileSync(join(__dirname, "../src/app/api/cron/notifications/route.ts"), "utf8");
+    assert.match(cron, /if \(forced === "returns"\) \{/);
+    assert.match(cron, /if \(forced === "plan"\) \{/);
   });
 
   // Proof sent in parts (2026-12-17): a photo, then a picture of the report.
