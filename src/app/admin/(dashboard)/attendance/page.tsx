@@ -356,11 +356,12 @@ function AppTryList({
     REPEATED: "Double tap — same punch",
     REFUSED: "Refused",
     PENDING: "Clock-out — waiting for you",
+    PENDING_IN: "Early clock-in — waiting for you",
     APPROVED: "Clock-out approved",
     DECLINED: "Clock-out declined",
   } as Record<string, string>;
   const tone = (outcome: string) =>
-    outcome === "REFUSED" || outcome === "DECLINED" ? "text-red-700" : outcome === "PENDING" ? "text-amber-700" : "text-emerald-700";
+    outcome === "REFUSED" || outcome === "DECLINED" ? "text-red-700" : outcome === "PENDING" || outcome === "PENDING_IN" ? "text-amber-700" : "text-emerald-700";
   return (
     <section className="mt-8">
       <h2 className="font-display text-lg font-semibold text-bark">Every try from the app</h2>
@@ -391,7 +392,7 @@ function AppTryList({
                 <td className="px-4 py-2">
                   <span className={`font-medium ${tone(attempt.outcome)}`}>{said[attempt.outcome] ?? attempt.outcome}</span>
                   {attempt.reason ? <span className="block text-xs text-bark/60">{attempt.reason}</span> : null}
-                  {attempt.outcome === "PENDING" ? (
+                  {attempt.outcome === "PENDING" || attempt.outcome === "PENDING_IN" ? (
                     <span className="mt-1 flex gap-2">
                       <form action={decideAppClockOut.bind(null, attempt.id, true)}>
                         <button className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-medium text-white">Approve</button>

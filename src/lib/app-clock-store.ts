@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { notifyAdmin } from "@/lib/admin-notifications";
 import { APP_CLOCK_HOURS, APP_CLOCK_PLACES, asPunches, checkClockHours, checkClockPlace, clockedInAlert, distanceMetres, isDoubleTap, mapLink, rawFix, readClockFix, readClockHours, readClockPlaces, refusedClockAlert, type ClockFix, type ClockKind } from "@/lib/app-clock";
-import { getSetting, getTimezone } from "@/lib/settings";
+import { getSetting, getTimezone, getWorkHours } from "@/lib/settings";
 import { dayKeyToDate, formatTimeIn, instantAt, shiftDayKey, wallClockIn } from "@/lib/time";
 import { DAY_TURNS_AT, workDayKey, type Punch } from "@/lib/attendance";
 import { Refusal } from "@/lib/refusal";
@@ -55,7 +55,7 @@ export async function clockInFromApp(employeeId: string, raw: RawPosition, sourc
     place && seen.latitude !== null && seen.longitude !== null
       ? Math.round(distanceMetres({ latitude: seen.latitude, longitude: seen.longitude }, place))
       : null;
-  const keep = (outcome: "RECORDED" | "REPEATED" | "REFUSED" | "PENDING", reason: string | null) =>
+  const keep = (outcome: "RECORDED" | "REPEATED" | "REFUSED" | "PENDING" | "PENDING_IN", reason: string | null) =>
     prisma.appClockAttempt
       .create({
         data: { employeeId, at: now, source, outcome, reason, ...seen, distanceMetres: distance },
@@ -72,16 +72,23 @@ export async function clockInFromApp(employeeId: string, raw: RawPosition, sourc
     if (punch.pending) {
       // A clock-out from the app waits for the manager (2026-12-20, the owner:
       // "when he click on it it sends an approval from the manager").
+      // A clock-in before the day starts, for somebody whose day runs from
+      // their clock-in, waits too (2026-12-23: "اعمل البصمه قبل الساعه 11 لوائل
+      // بموافقة").
       if (!punch.repeated) {
-        const attempt = await keep("PENDING", "Waiting for the manager's approval");
+        const early = punch.kind === "in";
+        const attempt = await keep(
+          early ? "PENDING_IN" : "PENDING",
+          early ? "Clock-in before the day starts — waiting for the manager's approval" : "Waiting for the manager's approval"
+        );
         const who = await prisma.employee.findUnique({ where: { id: employeeId }, select: { name: true } });
         const fix = readClockFix(raw, now);
         await notifyAdmin({
           type: "ATTENDANCE",
-          title: `${who?.name ?? "Somebody"} asks to clock out from the app at ${formatTimeIn(await getTimezone(), now) ?? ""}`,
+          title: `${who?.name ?? "Somebody"} asks to clock ${early ? "in early" : "out"} from the app at ${formatTimeIn(await getTimezone(), now) ?? ""}`,
           message: `At ${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)} (±${Math.round(fix.accuracy)} m). Approve or decline it on Attendance. ${mapLink(fix)}`,
           url: "/admin/attendance#app",
-          dedupeKey: `APP_CLOCK_OUT_REQUEST:${attempt?.id ?? `${employeeId}:${now.toISOString()}`}`,
+          dedupeKey: `${early ? "APP_CLOCK_IN_REQUEST" : "APP_CLOCK_OUT_REQUEST"}:${attempt?.id ?? `${employeeId}:${now.toISOString()}`}`,
           employeeId,
         }).catch(() => undefined);
       }
@@ -138,7 +145,7 @@ export async function appClockAttemptsBetween(from: Date, to: Date) {
 export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Date = new Date()) {
   const person = await prisma.employee.findUnique({
     where: { id: employeeId },
-    select: { appClockIn: true, active: true },
+    select: { appClockIn: true, active: true, dayFromArrival: true },
   });
   if (!person?.active || !person.appClockIn) {
     throw new Refusal("Clocking in from the app isn't on for you — use the fingerprint at the studio.");
@@ -179,7 +186,22 @@ export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Dat
   // And only inside their hours, when the manager set some on their page
   // (APP_CLOCK_HOURS) — the clock-in only; nobody is kept from going home.
   const hours = readClockHours(await getSetting(APP_CLOCK_HOURS))[employeeId];
-  checkClockHours(wallClockIn(await getTimezone(), now), hours, kind);
+  const timeZone = await getTimezone();
+  checkClockHours(wallClockIn(timeZone, now), hours, kind);
+
+  // Somebody whose day runs from their clock-in (Wael) gets an earlier end
+  // for an early one, so a clock-in before the day starts waits for the
+  // manager (2026-12-23). Approved, it counts at the time pressed; declined,
+  // at the day's start (`decideAppClockOut`).
+  if (person.dayFromArrival && wallClockIn(timeZone, now) < (await getWorkHours()).start) {
+    const asked = await prisma.appClockAttempt.findFirst({
+      where: { employeeId, outcome: "PENDING_IN" },
+      orderBy: { at: "desc" },
+      select: { at: true },
+    });
+    if (asked && isDoubleTap(asked.at, now)) return { id: null, at: asked.at, repeated: true, kind, pending: true };
+    return { id: null, at: now, repeated: false, kind, pending: true };
+  }
 
   const row = await prisma.appPunch.create({
     data: { employeeId, at: now, latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy },
@@ -215,7 +237,10 @@ export async function arrivedToday(employeeId: string, now: Date) {
   if (record?.arrivedAt) return true;
   const from = instantAt(dayKey, DAY_TURNS_AT, timeZone);
   if (!from) return false;
-  return (await prisma.appPunch.count({ where: { employeeId, at: { gte: from } } })) > 0;
+  if ((await prisma.appPunch.count({ where: { employeeId, at: { gte: from } } })) > 0) return true;
+  // An early clock-in waiting for the manager is an arrival too: the next
+  // press is the clock-out, not a second clock-in.
+  return (await prisma.appClockAttempt.count({ where: { employeeId, outcome: "PENDING_IN", at: { gte: from } } })) > 0;
 }
 
 /**
@@ -238,7 +263,10 @@ export async function myAppClock(employeeId: string, dayKey: string, timeZone: s
   };
 }
 
-/** What somebody is told when their clock-out from the app is waiting for the manager. */
-export function pendingSentence(time: string) {
+/** What somebody is told when their clock-out (or early clock-in) from the app is waiting for the manager. */
+export function pendingSentence(time: string, kind: ClockKind | null = "out") {
+  if (kind === "in") {
+    return `Your clock-in at ${time} is before the day starts, so it was sent to the manager for approval. Approved, it counts from ${time}; otherwise from the start of the day.`;
+  }
   return `Your clock-out at ${time} was sent to the manager for approval. It counts once approved.`;
 }

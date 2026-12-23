@@ -25,7 +25,7 @@ export async function clockFromApp(position: {
   try {
     const now = new Date();
     const punch = await clockInFromApp(employee.id, position, "web", now);
-    if (punch.pending) return { ok: false, error: pendingSentence(formatTimeIn(await getTimezone(), punch.at) ?? "") };
+    if (punch.pending) return { ok: false, error: pendingSentence(formatTimeIn(await getTimezone(), punch.at) ?? "", punch.kind) };
     if (!punch.repeated) await writeAppDay(employee.id, now);
 
     revalidatePath("/employee");

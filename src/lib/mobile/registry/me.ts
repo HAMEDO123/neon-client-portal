@@ -405,7 +405,7 @@ export const actions: ActionRegistry = {
     const now = new Date();
     const punch = await clockInFromApp(me.id, { latitude: args[0], longitude: args[1], accuracy: args[2], fixedAt: args[3] }, "app", now);
     // A clock-out waits for the manager; said as a sentence the app shows.
-    if (punch.pending) throw new Refusal(pendingSentence(formatTimeIn(await getTimezone(), punch.at) ?? ""));
+    if (punch.pending) throw new Refusal(pendingSentence(formatTimeIn(await getTimezone(), punch.at) ?? "", punch.kind));
     if (!punch.repeated) await writeAppDay(me.id, now);
     return { ok: true, time: formatTimeIn(await getTimezone(), punch.at) ?? "" };
   }),

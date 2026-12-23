@@ -90,6 +90,13 @@ export async function runClockReminders(now = new Date()) {
   });
   const sentRows = await prisma.clockReminder.findMany({ where: { day, employeeId: { in: ids } } });
   const byPerson = new Map(records.map((r) => [r.employeeId, r]));
+  // An early clock-in from the app still waiting for the manager (2026-12-23)
+  // is not somebody to chase to clock in: it is their arrival until decided.
+  const waiting = await prisma.appClockAttempt.findMany({
+    where: { employeeId: { in: ids }, outcome: "PENDING_IN", at: { gte: new Date(now.getTime() - 20 * 3600_000) } },
+    select: { employeeId: true, at: true },
+  });
+  const waitingAt = new Map(waiting.map((w) => [w.employeeId, w.at]));
   const sent = new Map<string, ClockSent[]>();
   for (const row of sentRows) {
     const list = sent.get(row.employeeId) ?? [];
@@ -104,7 +111,7 @@ export async function runClockReminders(now = new Date()) {
       const row = byPerson.get(p.id);
       return {
         id: p.id,
-        arrivedAt: row?.arrivedAt ?? null,
+        arrivedAt: row?.arrivedAt ?? waitingAt.get(p.id) ?? null,
         departedAt: row?.departedAt ?? null,
         endsAt: endsFor(p.id, row?.arrivedAt ?? null, row?.breaks),
         openHours: p.openHours,
