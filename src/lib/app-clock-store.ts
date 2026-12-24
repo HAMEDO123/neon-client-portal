@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/db";
 import { notifyAdmin } from "@/lib/admin-notifications";
-import { APP_CLOCK_HOURS, APP_CLOCK_PLACES, asPunches, checkClockHours, checkClockPlace, clockedInAlert, distanceMetres, isDoubleTap, mapLink, rawFix, readClockFix, readClockHours, readClockPlaces, refusedClockAlert, type ClockFix, type ClockKind } from "@/lib/app-clock";
+import { APP_CLOCK_HOURS, APP_CLOCK_PLACES, asPunches, checkClockHours, checkEarliestClockIn, checkClockPlace, clockedInAlert, distanceMetres, isDoubleTap, mapLink, rawFix, readClockFix, readClockHours, readClockPlaces, refusedClockAlert, type ClockFix, type ClockKind } from "@/lib/app-clock";
 import { getSetting, getTimezone, getWorkHours } from "@/lib/settings";
 import { dayKeyToDate, formatTimeIn, instantAt, shiftDayKey, wallClockIn } from "@/lib/time";
-import { DAY_TURNS_AT, workDayKey, type Punch } from "@/lib/attendance";
+import { DAY_TURNS_AT, EARLIEST_CLOCK_IN_FROM, workDayKey, type Punch } from "@/lib/attendance";
 import { Refusal } from "@/lib/refusal";
 
 // The database side of clocking in from the app (lib/app-clock.ts).
@@ -188,12 +188,21 @@ export async function recordAppPunch(employeeId: string, fix: ClockFix, now: Dat
   const hours = readClockHours(await getSetting(APP_CLOCK_HOURS))[employeeId];
   const timeZone = await getTimezone();
   checkClockHours(wallClockIn(timeZone, now), hours, kind);
+  // And never before 10:00, from 2026-12-26 — for everybody.
+  const dayKey = workDayKey(timeZone, now);
+  checkEarliestClockIn(dayKey, wallClockIn(timeZone, now), kind);
 
   // Somebody whose day runs from their clock-in (Wael) gets an earlier end
-  // for an early one, so a clock-in before the day starts waits for the
-  // manager (2026-12-23). Approved, it counts at the time pressed; declined,
-  // at the day's start (`decideAppClockOut`).
-  if (person.dayFromArrival && wallClockIn(timeZone, now) < (await getWorkHours()).start) {
+  // for an early one, so a clock-in before the day starts waited for the
+  // manager (2026-12-23 to 2026-12-25). Approved, it counts at the time
+  // pressed; declined, at the day's start (`decideAppClockOut`). From
+  // 2026-12-26 the 10:00 floor replaces the approval: 10:00–11:00 counts
+  // at once.
+  if (
+    person.dayFromArrival &&
+    dayKey < EARLIEST_CLOCK_IN_FROM &&
+    wallClockIn(timeZone, now) < (await getWorkHours()).start
+  ) {
     const asked = await prisma.appClockAttempt.findFirst({
       where: { employeeId, outcome: "PENDING_IN" },
       orderBy: { at: "desc" },

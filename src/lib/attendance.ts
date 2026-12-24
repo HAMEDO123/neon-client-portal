@@ -237,6 +237,15 @@ export const DAY_FROM_ARRIVAL_FROM = "2026-12-07";
  */
 export const ARRIVAL_WHOLE_HOUR_FROM = "2026-12-20";
 
+/**
+ * From this day nobody's day counts from before 10:00 (the owner, 2026-12-24:
+ * "من السبت البصمه عالساعه 10 دايما ممنوع قبل هيك"): the app refuses a
+ * clock-in before it (`checkEarliestClockIn`), and a fingerprint read before
+ * it counts as 10:00, so 7:55 on the device ends at 6, not at 4.
+ */
+export const EARLIEST_CLOCK_IN = "10:00";
+export const EARLIEST_CLOCK_IN_FROM = "2026-12-26";
+
 export function endOfDayMinutes(
   hours: WorkHours,
   dayKey: string,
@@ -271,6 +280,8 @@ export function endOfDayMinutes(
       dayKey >= ARRIVAL_WHOLE_HOUR_FROM
         ? Math.min(start, Math.ceil(Math.max(0, arrived - graceMinutes) / 60) * 60)
         : arrived;
+    const earliest = dayKey >= EARLIEST_CLOCK_IN_FROM ? minutesOf(EARLIEST_CLOCK_IN) : null;
+    if (earliest != null && counted < earliest) return Math.min(start, earliest) + (end - start) + away;
     return counted + (end - start) + away;
   }
 

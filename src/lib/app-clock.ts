@@ -1,4 +1,4 @@
-import type { Punch } from "@/lib/attendance";
+import { EARLIEST_CLOCK_IN, EARLIEST_CLOCK_IN_FROM, type Punch } from "@/lib/attendance";
 import { Refusal } from "@/lib/refusal";
 
 // Clocking in and out from the app, wherever somebody is, with the place kept.
@@ -261,6 +261,16 @@ export function checkClockHours(wallClock: string, hours: ClockHours | null | un
   if (hours.until && wallClock > hours.until) {
     throw new Refusal(`Clocking in from the app closed at ${hours.until}. Use the fingerprint at the studio.`);
   }
+}
+
+/**
+ * Nobody clocks in from the app before 10:00, from 2026-12-26 (the owner,
+ * 2026-12-24: "من السبت البصمه عالساعه 10 دايما ممنوع قبل هيك") — the
+ * clock-in only; a clock-out is never refused.
+ */
+export function checkEarliestClockIn(dayKey: string, wallClock: string, kind: ClockKind = "in") {
+  if (kind === "out" || dayKey < EARLIEST_CLOCK_IN_FROM) return;
+  if (wallClock < EARLIEST_CLOCK_IN) throw new Refusal(`Clocking in opens at ${EARLIEST_CLOCK_IN}.`);
 }
 
 /**
