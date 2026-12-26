@@ -459,6 +459,7 @@ describe("a day that is always eight hours", () => {
     assert.equal(endOfDayMinutes(wael, DAY, "10:20"), 19 * 60, "10:20 counts as 11");
     assert.equal(endOfDayMinutes(wael, "2026-12-23", "07:55"), 16 * 60, "days before keep 8:00");
     assert.equal(endOfDayMinutes(studio, DAY, "07:55"), 19 * 60, "everybody else still ends at 7");
+    assert.equal(endOfDayMinutes(wael, "2026-12-26", "07:55"), 16 * 60, "2026-12-26 was let count as 8:00");
   });
 
   // The owner, 2026-11-21: on Saturday the late hour is just deducted; the

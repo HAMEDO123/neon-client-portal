@@ -246,6 +246,12 @@ export const ARRIVAL_WHOLE_HOUR_FROM = "2026-12-20";
 export const EARLIEST_CLOCK_IN = "10:00";
 export const EARLIEST_CLOCK_IN_FROM = "2026-12-26";
 
+/**
+ * Days the 10:00 floor is lifted for and an early read counts as it is (the
+ * owner, 2026-12-26, about Wael's 7:55: "make it count just for today").
+ */
+export const EARLIEST_CLOCK_IN_SKIPPED = new Set(["2026-12-26"]);
+
 export function endOfDayMinutes(
   hours: WorkHours,
   dayKey: string,
@@ -280,7 +286,8 @@ export function endOfDayMinutes(
       dayKey >= ARRIVAL_WHOLE_HOUR_FROM
         ? Math.min(start, Math.ceil(Math.max(0, arrived - graceMinutes) / 60) * 60)
         : arrived;
-    const earliest = dayKey >= EARLIEST_CLOCK_IN_FROM ? minutesOf(EARLIEST_CLOCK_IN) : null;
+    const earliest =
+      dayKey >= EARLIEST_CLOCK_IN_FROM && !EARLIEST_CLOCK_IN_SKIPPED.has(dayKey) ? minutesOf(EARLIEST_CLOCK_IN) : null;
     if (earliest != null && counted < earliest) return Math.min(start, earliest) + (end - start) + away;
     return counted + (end - start) + away;
   }
